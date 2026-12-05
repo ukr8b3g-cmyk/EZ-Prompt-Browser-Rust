@@ -1,6 +1,6 @@
 [日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64.zip)
 
-![View with the selected image and its generation prompt](docs/screenshots/view-en.jpg)
+![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
 
 # EZ Prompt Browser Rust
 
@@ -66,7 +66,7 @@ This builds the Rust executable and both Windows shell helpers, then writes the 
 
 ## 日本語
 
-![画像と生成プロンプトを並べて表示したView](docs/screenshots/view-ja.jpg)
+![お気に入り、サムネイル一覧、選択した画像のプロンプトを表示したManage](docs/screenshots/manage-overview.png)
 
 EZ Prompt Browser Rustは、ローカルの画像整理と、画像に埋め込まれた生成情報の確認ができるWindows用アプリです。日常版のManage・View・プロンプトビューアーを引き継ぎ、デスクトップ側をRust＋WebView2に移しました。
 
