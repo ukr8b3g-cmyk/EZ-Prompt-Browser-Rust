@@ -1,0 +1,11 @@
+scenario,trial,first_image_visible_ms
+fresh_process,1,1122
+resident,1,194
+fresh_process,2,1167
+resident,2,204
+fresh_process,3,1101
+resident,3,202
+fresh_process,4,1067
+resident,4,209
+fresh_process,5,1101
+resident,5,188

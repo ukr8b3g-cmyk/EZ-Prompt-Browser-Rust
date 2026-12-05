@@ -1,10 +1,10 @@
-[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64.zip)
+[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64.zip) · [MIT License](LICENSE)
 
 ![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
 
 # EZ Prompt Browser Rust
 
-A Windows image browser for organizing local image collections and reading embedded AI generation metadata. It combines a Rust backend with the Manage, View, and Prompt Viewer interfaces from the earlier EZ Prompt Browser.
+A simple, fast Windows image browser built with Rust and WebView2. Open local images, browse folders, and read embedded generation prompts in one window. Keep the app running in the notification area for quick reopening.
 
 ## Install and open
 
@@ -18,7 +18,7 @@ Language is the first option in **Settings**. Turn off **Show the folder tree fi
 
 ## What is included
 
-- **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, filename filtering, sorting, grouping, check marks, ratings, color labels, and multi-image comparison with independent rotation.
+- **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, filename filtering, sorting, grouping, check marks, ratings, color labels, and side-by-side image viewing with independent rotation.
 - **View** — zoom and pan, mouse-wheel navigation, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
 - **Prompt Viewer** — positive and negative prompts, generation settings, model and LoRA names recorded in the image, and BBox previews where available. Format or edit the displayed prompt and copy it or save it as text. Model source lookup can contact Civitai and Hugging Face and can be disabled in Settings.
 - **Windows file operations** — copy, cut, paste, drag and drop with Explorer, rename, batch rename, recycle-bin settings, copy or move to a folder, and ZIP creation.
@@ -26,7 +26,7 @@ Language is the first option in **Settings**. Turn off **Show the folder tree fi
 
 ## How it evolved
 
-The original EZ Prompt Viewer focused on reading generation metadata. The daily Windows browser added an ACDSee-style Manage/View workflow for browsing large folders. This first Rust release keeps that workflow and moves the desktop backend into a separate Windows app. Release validation compared the two editions on the same images and checked file exchange with Windows Explorer using test copies.
+EZ Prompt Browser Rust grew out of a tool for reading embedded generation metadata. The first Rust release brings folder browsing, image viewing, and prompt inspection together in one Windows app.
 
 ## Screenshots
 
@@ -62,13 +62,17 @@ Use a Rust MSVC toolchain targeting `x86_64-pc-windows-msvc`, the Windows .NET F
 
 This builds the Rust executable and both Windows shell helpers, then writes the installer, ZIP, and SHA-256 checksums to `dist\`. The code is distributed under the MIT license. Generation metadata components come from [EZ Prompt Viewer](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Viewer).
 
+## Startup measurements
+
+On the test PC, v1.0.0 displayed the image in a median of 1.10 s from a fresh launch and 0.20 s with the app already running in the notification area. [Test conditions](docs/performance.md#english) · [Trial data (CSV)](docs/performance.csv)
+
 ---
 
 ## 日本語
 
 ![お気に入り、サムネイル一覧、選択した画像のプロンプトを表示したManage](docs/screenshots/manage-overview.png)
 
-EZ Prompt Browser Rustは、ローカルの画像整理と、画像に埋め込まれた生成情報の確認ができるWindows用アプリです。日常版のManage・View・プロンプトビューアーを引き継ぎ、デスクトップ側をRust＋WebView2に移しました。
+EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシンプルなWindows用画像ブラウザーです。RustとWebView2を使い、フォルダーの閲覧から画像に埋め込まれた生成プロンプトの確認まで、一つの画面で操作できます。通知領域に常駐させて、必要なときにすばやく開けます。
 
 ### インストールと基本操作
 
@@ -82,7 +86,7 @@ EZ Prompt Browser Rustは、ローカルの画像整理と、画像に埋め込�
 
 ### 主な機能
 
-- **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、ファイル名検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の比較と個別回転。
+- **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、ファイル名検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の並列表示と個別回転。
 - **View** — 拡大とパン、マウスホイールでの画像送り、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
 - **プロンプトビューアー** — ポジティブ・ネガティブプロンプト、生成設定、画像に記録されたモデル・LoRA、BBox表示。プロンプトの整形、表示内容の編集、コピー、TXT保存に対応します。Civitai／Hugging Faceへの照合は設定でオフにできます。
 - **ファイル操作** — コピー・切り取り・貼り付け、エクスプローラーとのドラッグ＆ドロップ、名前変更・一括リネーム、ごみ箱の設定、フォルダーへのコピー・移動、ZIP作成。
@@ -90,7 +94,7 @@ EZ Prompt Browser Rustは、ローカルの画像整理と、画像に埋め込�
 
 ### これまでの経過
 
-EZ Prompt Viewerで生成情報の読み取りを実装し、日常版の画像ブラウザーでACDSeeを参考にManageとViewを追加しました。v1.0.0はその操作を引き継いだRust版の初回配布です。同じ実画像で両版の表示を見比べ、エクスプローラーとのファイル操作もテスト用コピーで確認しました。
+画像の生成情報を読み取るツールから始まり、フォルダーの閲覧、画像表示、プロンプトの確認を一つのアプリにまとめました。v1.0.0はRust版の初回配布です。
 
 ### スクリーンショット
 
@@ -115,3 +119,9 @@ Manageで画像を選ぶと、一覧を開いたまま右のプロパティで�
 <img src="docs/screenshots/settings-thumbnail-cache.jpg" width="555" alt="サムネイルキャッシュの容量とフォルダー別の整理操作">
 
 サムネイルキャッシュは、フォルダー別の使用量を確認でき、上限の変更やフォルダー単位での削除・再構築ができます。
+
+### ライセンスと起動の測定データ
+
+MITライセンスで公開しています。[ライセンス全文](LICENSE)
+
+テストPCでv1.0.0が画像を開くまでの時間を測定しました。中央値はコールド起動で1.10秒、通知領域に常駐した状態で0.20秒でした。[測定条件](docs/performance.md#日本語) · [各回の測定データ（CSV）](docs/performance.csv)
