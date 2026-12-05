@@ -314,6 +314,7 @@ function enterView(){
   if(viewing||selected<0)return;
   focusBeforeView={index:selected,top:$('listing').scrollTop};
   viewing=true;setModeChrome();loadLarge();drawFilmstrip();showBrowsePreview();$('stage').focus();
+  if(options.openViewFullscreen)setFullscreen(true);
 }
 function exitView(){
   if(!viewing)return;

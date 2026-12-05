@@ -427,7 +427,6 @@ async function setupCommands(){
  const viewPrefs=$('defaultZoom').closest('fieldset');
  const applyTheme=v=>{document.body.dataset.theme=v;put('theme',v);};applyTheme(saved('theme','original'));
  select(appearance,loc('Theme','テーマ'),[['graphite',loc('Graphite gray','グラファイトグレー')],['original','Original'],['charcoal','Charcoal'],['slate','Slate']],saved('theme','original'),applyTheme);
- const bg=document.createElement('input');bg.type='color';bg.value=saved('viewBackground','#101214');$('stage').style.backgroundColor=bg.value;bg.oninput=()=>{put('viewBackground',bg.value);$('stage').style.backgroundColor=bg.value;};
  check(appearance,loc('Preview selected image in Manage','Manage のプロパティに画像を表示'),saved('browsePreviewEnabled',false),v=>{put('browsePreviewEnabled',v);showBrowsePreview();});
  const keys=section('Keyboard shortcuts','ショートカットキー'),actions=document.createElement('select'),key=document.createElement('input');
  for(const id of Object.keys(defaultBindings))actions.add(new Option(id.startsWith('rating')?actionLabel('rating')+' '+id.slice(-1):actionLabel(id),id));
@@ -446,11 +445,49 @@ async function setupCommands(){
  sectionOf('resume').append(tabHelp);
  const languagePrefs=sectionOf('uiLanguage');
  languagePrefs.querySelector('legend').remove();
- for(const id of ['defaultZoom','resizeMode','resetZoom','clickZoom'])viewPrefs.append($(id).closest('label'));
+ for(const id of ['defaultZoom','resizeMode','resetZoom','clickZoom','panSpeed','showZoomPixels'])viewPrefs.append($(id).closest('label'));
+ const defaultBackground='#101214';
+ const bg=document.createElement('input');bg.type='color';bg.value=saved('viewBackground',defaultBackground);
+ let backgroundPath=prefs.viewBackgroundPath||'',backgroundRevision=0;
+ const backgroundMode=select(viewPrefs,loc('Background','背景'),[
+   ['default',loc('Default color','既定の色')],
+   ['custom',loc('Custom color','指定した色')],
+   ['tile',loc('Tiled image','画像をタイル表示')]
+ ],saved('viewBackgroundMode',bg.value===defaultBackground?'default':'custom'),mode=>{
+   put('viewBackgroundMode',mode);applyViewBackground();
+ });
+ backgroundMode.id='viewBackgroundMode';
  field(viewPrefs,loc('Background color','背景色'),bg);
- viewPrefs.append(button(loc('Reset background color','既定の背景色に戻す'),()=>{bg.value='#101214';bg.oninput();}));
- for(const id of ['hideCursor','wrapImages','instant','prefetch','retain'])viewPrefs.append($(id).closest('label'));
- const ordered=[languagePrefs,sectionOf('resume'),viewPrefs,appearance,
+ bg.id='viewBackgroundColor';
+ bg.oninput=()=>{put('viewBackground',bg.value);applyViewBackground();};
+ const resetBackground=button(loc('Reset background color','既定の背景色に戻す'),()=>{
+   bg.value=defaultBackground;put('viewBackground',bg.value);
+   backgroundMode.value='default';backgroundMode.onchange();
+ });
+ const browseBackground=button(loc('Choose background image…','背景画像を選ぶ…'),async()=>{
+   try{
+     const selected=await api.pickViewBackground();
+     if(selected){backgroundPath=selected;backgroundRevision++;applyViewBackground();}
+   }catch(e){failure(e);}
+ });
+ browseBackground.id='browseViewBackground';
+ const backgroundName=document.createElement('output');
+ backgroundName.id='viewBackgroundName';
+ viewPrefs.append(resetBackground,browseBackground,backgroundName);
+ function applyViewBackground(){
+   const stage=$('stage'),custom=backgroundMode.value==='custom',tile=backgroundMode.value==='tile';
+   stage.style.backgroundColor=custom?bg.value:defaultBackground;
+   stage.style.backgroundImage=tile&&backgroundPath?'url("/view-background?'+backgroundRevision+'")':'none';
+   stage.style.backgroundRepeat=tile?'repeat':'no-repeat';
+   bg.closest('label').hidden=!custom;resetBackground.hidden=!custom;
+   browseBackground.hidden=backgroundName.hidden=!tile;
+   backgroundName.textContent=backgroundPath.split(/[\\/]/).pop();
+ }
+ applyViewBackground();
+ const viewBehavior=section('View controls','Viewの動作');
+ check(viewBehavior,loc('Always on top','常に最前面に表示'),!!prefs.alwaysOnTop,v=>api.setSystemOption('alwaysOnTop',v));
+ for(const id of ['openViewFullscreen','hideCursor','wrapImages','instant','prefetch','retain'])viewBehavior.append($(id).closest('label'));
+ const ordered=[languagePrefs,viewPrefs,viewBehavior,sectionOf('resume'),appearance,
    files,sectionOf('autoLookup'),sectionOf('minKB'),keys,show,sectionOf('shellSpace'),
    sectionOf('resident'),sectionOf('standardFormats'),plugins,sectionOf('rendererMode'),
    sectionOf('catalogDir'),sectionOf('cacheLimit')];

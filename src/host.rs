@@ -147,6 +147,7 @@ pub fn run() -> Result<(), String> {
         t.sync();
     }
     let prefs = crate::preferences();
+    win.set_always_on_top(prefs["alwaysOnTop"] == true);
     if tray.as_ref().is_some_and(|t| t.visible)
         && prefs["trayStart"] == true
         && !env::args_os()
@@ -261,7 +262,7 @@ pub fn run() -> Result<(), String> {
                     let _ = proxy.send_event(action);
                     return;
                 }
-                let result = crate::dispatch(&name, &args);
+                let result = crate::dispatch(owner, &name, &args);
                 if result.is_ok() && name == "setSystemOption" {
                     let _ = proxy.send_event(Action::PreferencesChanged);
                 }
@@ -317,7 +318,7 @@ pub fn run() -> Result<(), String> {
             }
             Event::UserEvent(Action::Navigating)=>renderer_ready=false,
             Event::UserEvent(Action::Launch(id))=>{
-                let original=crate::dispatch("launchFile",&[]).unwrap_or(Value::Null);
+                let original=crate::dispatch(owner,"launchFile",&[]).unwrap_or(Value::Null);
                 let file=early_open.take().map_or(original,|p|json!(p));
                 let _=web.evaluate_script(&format!("window.__ezReply({id},true,{file})"));renderer_ready=true;
             }
@@ -330,7 +331,10 @@ pub fn run() -> Result<(), String> {
             Event::UserEvent(Action::TrayReset)=>{
                 if let Some(t)=&mut tray{t.visible=false;t.sync();if !t.visible{win.set_visible(true);}}
             }
-            Event::UserEvent(Action::PreferencesChanged)=>{if let Some(t)=&mut tray{t.sync();}}
+            Event::UserEvent(Action::PreferencesChanged)=>{
+                if let Some(t)=&mut tray{t.sync();}
+                win.set_always_on_top(crate::preferences()["alwaysOnTop"]==true);
+            }
             Event::LoopDestroyed=>{quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
             Event::UserEvent(Action::Reply(id,res))=>{
                 let ok=res.is_ok();

@@ -71,6 +71,7 @@ fn handle_pref(a: &[Value]) -> Reply {
         "loginStart"
         | "resident"
         | "trayStart"
+        | "alwaysOnTop"
         | "confirmFileDelete"
         | "confirmFolderDelete"
         | "zip"
@@ -95,7 +96,7 @@ fn state() -> &'static Mutex<browse::Browse> {
     BROWSE.get_or_init(Default::default)
 }
 // Resolve sidebar commands against their own listing; the displayed folder may be unrelated.
-fn shell_item(a: &[Value]) -> Reply {
+fn shell_item(owner: isize, a: &[Value]) -> Reply {
     let path = Path::new(a.first().and_then(Value::as_str).ok_or("Missing item")?);
     let action = a.get(1).and_then(Value::as_str).ok_or("Missing action")?;
     if !path.is_absolute() || !path.exists() {
@@ -148,6 +149,7 @@ fn shell_item(a: &[Value]) -> Reply {
         "rename" if selection[0].is_string() => ("entryAction", json!([id, path, "rename", extra])),
         "rename" => {
             let plan = ops::call(
+                owner,
                 "previewRename",
                 &[
                     id.clone(),
@@ -164,11 +166,11 @@ fn shell_item(a: &[Value]) -> Reply {
         }
         _ => return Err("Unknown item action".into()),
     };
-    ops::call(method, args.as_array().unwrap(), &b).ok_or("Invalid item command")?
+    ops::call(owner, method, args.as_array().unwrap(), &b).ok_or("Invalid item command")?
 }
-pub fn dispatch(name: &str, a: &[Value]) -> Reply {
+pub fn dispatch(owner: isize, name: &str, a: &[Value]) -> Reply {
     if name == "shellItem" {
-        return shell_item(a);
+        return shell_item(owner, a);
     }
     if let Some(r) = models::call(name, a) {
         return r;
@@ -199,7 +201,7 @@ pub fn dispatch(name: &str, a: &[Value]) -> Reply {
     if let Some(r) = catalog::call(name, a, &b) {
         return r;
     }
-    if let Some(r) = ops::call(name, a, &b) {
+    if let Some(r) = ops::call(owner, name, a, &b) {
         return r;
     }
     Err(format!("Unsupported operation: {name}"))
@@ -230,6 +232,15 @@ pub fn resource(input: &str) -> (u16, String, Vec<u8>) {
         if let Some(tok) = key.strip_prefix("cover/") {
             let f = state().lock().unwrap().cover(tok).ok_or("Stale cover")?;
             return media::image(&f, false);
+        }
+        if key == "view-background" {
+            let prefs = preferences();
+            let file = prefs["viewBackgroundPath"]
+                .as_str()
+                .map(Path::new)
+                .filter(|p| p.is_absolute() && media::mime(p).starts_with("image/"))
+                .ok_or("No background image selected")?;
+            return media::image(file, false);
         }
         if !(key.split('/').all(|part| {
             !part.is_empty()

@@ -48,9 +48,13 @@
 <button type="button" id="clearSearchHistory">検索履歴をクリア</button>
 <label>容量 (KB) <input type="number" id="minKB" min="0" placeholder="最小"> ～ <input type="number" id="maxKB" min="0" placeholder="最大"></label></fieldset>
 <fieldset><legend>View・表示</legend><label><input id="prefetch" type="checkbox">次画像を先読み</label><label><input id="retain" type="checkbox">直前画像を保持</label><label><input id="instant" type="checkbox">即時プレビュー</label><label><input id="hideCursor" type="checkbox">全画面でカーソルを自動非表示</label>
-<label>初期倍率 <select id="defaultZoom"><option value="fit">画面に合わせる</option><option value="actual">等倍</option><option value="width">幅に合わせる</option><option value="height">高さに合わせる</option></select></label>
+<label>初期ズーム <select id="defaultZoom"><option value="fit">画面に合わせる</option><option value="actual">等倍</option><option value="width">幅に合わせる</option><option value="height">高さに合わせる</option></select></label>
 <label>リサイズ <select id="resizeMode"><option value="reduce">縮小のみ</option><option value="enlarge">拡大のみ</option><option value="both">拡大と縮小</option></select></label>
-<label><input id="resetZoom" type="checkbox">画像ごとに初期倍率へ戻す</label><label><input id="clickZoom" type="checkbox">クリックで等倍切替</label><label><input id="wrapImages" type="checkbox">画像送りをループ</label></fieldset>
+<label><input id="resetZoom" type="checkbox">画像ごとに初期倍率へ戻す</label><label><input id="clickZoom" type="checkbox">クリックで等倍切替</label>
+<label>パン速度 <input id="panSpeed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+<label><input id="showZoomPixels" type="checkbox">拡大時にピクセルをくっきり表示</label>
+<label><input id="openViewFullscreen" type="checkbox">Viewを全画面で開く</label>
+<label><input id="wrapImages" type="checkbox">画像送りをループ</label></fieldset>
 <fieldset><legend>使用モデル・LoRA</legend><label><input id="autoLookup" type="checkbox">選択した画像のモデルを自動照合</label><label>ローカルモデルフォルダー <input id="modelDir" placeholder="任意"><button id="pickModels">参照</button></label></fieldset>
 <fieldset><legend>サムネイルキャッシュ</legend><p id="dbSummary"></p>
 <label>上限 (GiB) <input type="number" step="any" min="0.000001" id="cacheLimit"></label><button id="applyLimit">上限を適用</button>

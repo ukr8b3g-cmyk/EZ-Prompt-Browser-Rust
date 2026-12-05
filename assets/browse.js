@@ -1,6 +1,6 @@
 'use strict';
 const savedOptions=saved('options',{});
-const options=Object.assign({resume:true,homeDir:'',perDir:true,prefetch:true,retain:true,instant:true,hideCursor:true,defaultZoom:'fit',resizeMode:savedOptions.reduce===false?'both':'reduce',resetZoom:true,clickZoom:true,wrapImages:false,autoLookup:true,modelDir:''},savedOptions);
+const options=Object.assign({resume:true,homeDir:'',perDir:true,prefetch:true,retain:true,instant:true,hideCursor:true,defaultZoom:'fit',resizeMode:savedOptions.reduce===false?'both':'reduce',resetZoom:true,clickZoom:true,panSpeed:1,showZoomPixels:false,openViewFullscreen:false,wrapImages:false,autoLookup:true,modelDir:''},savedOptions);
 let systemHome='',lastLayout=null,sessionTimer;
 const folderSort=saved('folderSort',{}),collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
 for(const ext of ['PNG','JPEG','WebP','PSD','AVIF','GIF','BMP','PSP','RAW'])$('format').add(new Option(ext,ext.toLowerCase()));
@@ -173,11 +173,11 @@ $('listing').addEventListener('scroll',()=>{clearTimeout(sessionTimer);sessionTi
 for(const [id,value] of Object.entries(options)){
   const input=$(id);if(!input)continue;
   if(typeof value==='boolean')input.checked=value;else input.value=value;
-  input.onchange=()=>{options[id]=input.type==='checkbox'?input.checked:input.value;put('options',options);
+  input.onchange=()=>{options[id]=input.type==='checkbox'?input.checked:input.type==='range'?input.valueAsNumber:input.value;put('options',options);
     if(id==='homeDir')home=options.homeDir||systemHome;
     if(id==='autoLookup'||id==='modelDir')displayResources(shownResources);
     if(viewing){
-      if(id==='defaultZoom')resetViewZoom();
+      if(id==='defaultZoom'||id==='resizeMode')resetViewZoom();
       sizeImage();
     }
   };

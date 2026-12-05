@@ -14,7 +14,7 @@
   };
   window.__ezEvent=(name,value)=>events.get(name)?.(value);
   const api={};
-  for(const n of 'shellItem opticalDrives indexDisc discs discFiles openFilePicker pickEditor newFolder showFile folderCovers entryAction exploreDir zipSelection dragFiles cutFiles sendTargets sendFiles externalEdit removeImages systemOptions associate launchFile viewerSettings previewRename applyRename transferFiles resumeRename ackRename startup open children treeRoots pick stat isDir fullscreen copyText obsolete color catalogSearch catalogSave startRebuild endRebuild external reveal'.split(' '))api[n]=(...args)=>invoke(n,...args);
+  for(const n of 'shellItem opticalDrives indexDisc discs discFiles openFilePicker pickEditor pickViewBackground newFolder showFile folderCovers entryAction exploreDir zipSelection dragFiles cutFiles sendTargets sendFiles externalEdit removeImages systemOptions associate launchFile viewerSettings previewRename applyRename transferFiles resumeRename ackRename startup open children treeRoots pick stat isDir fullscreen copyText obsolete color catalogSearch catalogSave startRebuild endRebuild external reveal'.split(' '))api[n]=(...args)=>invoke(n,...args);
   for(const [key,event] of Object.entries({onMenuChoice:'menuChoice',onOpenImage:'openImage',onFullscreen:'fullscreenChanged'}))api[key]=fn=>events.set(event,fn);
   api.commandsMenu=async(items,x,y)=>{
     const id=await invoke('commandsMenu',items,Math.round(x*devicePixelRatio),Math.round(y*devicePixelRatio));

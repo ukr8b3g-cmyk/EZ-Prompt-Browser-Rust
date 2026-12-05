@@ -22,7 +22,7 @@ use windows::{
     Win32::{
         Foundation::{HGLOBAL, HWND},
         System::{
-            Com::IDataObject,
+            Com::{CoCreateInstance, IDataObject, CLSCTX_INPROC_SERVER},
             DataExchange::{
                 CloseClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
             },
@@ -34,11 +34,16 @@ use windows::{
         },
         UI::{
             Shell::{
-                BHID_DataObject, Common::ITEMIDLIST, DragQueryFileW, ILCreateFromPathW, ILFree,
-                SHCreateShellItemArrayFromIDLists, SHDoDragDrop, ShellExecuteW, HDROP,
-                SE_ERR_NOASSOC,
+                BHID_DataObject, Common::ITEMIDLIST, DragQueryFileW, FileOperation, IFileOperation,
+                ILCreateFromPathW, ILFree, IShellItem, SHCreateItemFromParsingName,
+                SHCreateShellItemArrayFromIDLists, SHDoDragDrop, ShellExecuteW, FOFX_EARLYFAILURE,
+                FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI,
+                FOF_SILENT, FOF_WANTNUKEWARNING, HDROP, SE_ERR_NOASSOC,
             },
-            WindowsAndMessaging::SW_SHOWNORMAL,
+            WindowsAndMessaging::{
+                MessageBoxW, IDYES, MB_DEFBUTTON1, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+                SW_SHOWNORMAL,
+            },
         },
     },
 };
@@ -153,22 +158,39 @@ fn forms(script: &str, input: Value) -> Out<String> {
     ]);
     output(cmd, &serde_json::to_vec(&input).map_err(error)?)
 }
-fn picker(mode: &str, default: &str) -> Out<Option<String>> {
+fn owned_dialog(owner: isize, script: &str, mut input: Value) -> Out<String> {
+    // Wrap the HWND without creating or subclassing a window in the helper process.
+    let prelude = r#"
+$env:LIB=$null
+Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+public sealed class DialogOwner : System.Windows.Forms.IWin32Window {
+    public System.IntPtr Handle { get; private set; }
+    public DialogOwner(long handle) { Handle = new System.IntPtr(handle); }
+}
+'@
+$dialogOwner=[DialogOwner]::new([long]$r.owner)
+"#;
+    input["owner"] = json!(owner);
+    forms(&(prelude.to_owned() + script), input)
+}
+
+fn picker(owner: isize, mode: &str, default: &str) -> Out<Option<String>> {
     let script = r#"
     if($r.mode -eq 'folder'){$d=[Windows.Forms.FolderBrowserDialog]::new()}
     elseif($r.mode -eq 'zip'){$d=[Windows.Forms.SaveFileDialog]::new();$d.FileName=$r.default;$d.Filter='ZIP (*.zip)|*.zip';$d.DefaultExt='zip'}
-    else{$d=[Windows.Forms.OpenFileDialog]::new();if($r.mode -eq 'editor'){$d.Filter='Windows application (*.exe)|*.exe'}else{$d.Filter='Images and archives|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.psd;*.psp;*.pspimage;*.avif;*.zip;*.rar|All files|*.*'}}
-    $f=[Windows.Forms.Form]::new();$f.TopMost=$true;try{if($d.ShowDialog($f) -eq 'OK'){if($r.mode -eq 'folder'){$d.SelectedPath}else{$d.FileName}}}finally{$d.Dispose();$f.Dispose()}
+    else{
+      $d=[Windows.Forms.OpenFileDialog]::new()
+      if($r.mode -eq 'editor'){$d.Filter='Windows application (*.exe)|*.exe'}
+      elseif($r.mode -eq 'background'){$d.Filter='Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif'}
+      else{$d.Filter='Images and archives|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.psd;*.psp;*.pspimage;*.avif;*.zip;*.rar|All files|*.*'}
+    }
+    try{if($d.ShowDialog($dialogOwner) -eq 'OK'){if($r.mode -eq 'folder'){$d.SelectedPath}else{$d.FileName}}}finally{$d.Dispose()}
     "#;
-    let v = forms(script, json!({"mode":mode,"default":default}))?;
+    let v = owned_dialog(owner, script, json!({"mode":mode,"default":default}))?;
     Ok((!v.is_empty()).then_some(v))
 }
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain(Some(0)).collect()
-}
-#[link(name = "user32")]
-extern "system" {
-    fn MessageBoxW(owner: isize, text: *const u16, title: *const u16, flags: u32) -> i32;
 }
 #[link(name = "kernel32")]
 extern "system" {
@@ -187,14 +209,19 @@ fn mv(from: &Path, to: &Path, replace: bool) -> Out<()> {
     }
     Ok(())
 }
-fn confirm(message: &str, default_no: bool) -> bool {
+fn confirm(owner: isize, message: &str, default_no: bool) -> bool {
+    let default = if default_no {
+        MB_DEFBUTTON2
+    } else {
+        MB_DEFBUTTON1
+    };
     unsafe {
         MessageBoxW(
-            0,
-            wide(message).as_ptr(),
-            wide("EZ Prompt Browser · Rust").as_ptr(),
-            4 | 0x30 | 0x40000 | if default_no { 0x100 } else { 0 },
-        ) == 6
+            Some(HWND(owner as *mut _)),
+            PCWSTR(wide(message).as_ptr()),
+            w!("EZ Prompt Browser · Rust"),
+            MB_YESNO | MB_ICONWARNING | default,
+        ) == IDYES
     }
 }
 fn localized<'a>(en: &'a str, ja: &'a str) -> &'a str {
@@ -233,8 +260,8 @@ fn helper(args: &[&OsStr], paths: &[PathBuf]) -> Out<String> {
     }
     output(cmd, input.as_bytes())
 }
-struct OleDragSession;
-impl Drop for OleDragSession {
+struct OleSession;
+impl Drop for OleSession {
     fn drop(&mut self) {
         unsafe {
             OleUninitialize();
@@ -257,7 +284,7 @@ pub(crate) fn drag_selection(browse: &Browse, args: &[Value]) -> Out<Vec<PathBuf
 
 pub(crate) fn drag(owner: Option<HWND>, paths: &[PathBuf]) -> Out<()> {
     unsafe { OleInitialize(None) }.map_err(error)?;
-    let _ole = OleDragSession;
+    let _ole = OleSession;
     let items = paths
         .iter()
         .map(|path| {
@@ -295,14 +322,14 @@ fn explore(p: &Path, select: bool) -> Out<()> {
     cmd.spawn().map_err(error)?;
     Ok(())
 }
-fn open_associated_file(path: &Path) -> Out<()> {
+fn open_associated_file(owner: isize, path: &Path) -> Out<()> {
     if !path.is_file() {
         return Err("File not found".into());
     }
     let file = wide(path);
     let result = unsafe {
         ShellExecuteW(
-            None,
+            Some(HWND(owner as *mut _)),
             PCWSTR::null(),
             PCWSTR(file.as_ptr()),
             PCWSTR::null(),
@@ -328,7 +355,43 @@ fn open_associated_file(path: &Path) -> Out<()> {
         format!("Windows could not open this file ({result})")
     })
 }
-fn remove(ps: Vec<PathBuf>, force: bool) -> Out<Value> {
+fn recycle(owner: isize, path: &Path) -> Out<()> {
+    unsafe { OleInitialize(None) }.map_err(error)?;
+    let _ole = OleSession;
+    unsafe {
+        let operation: IFileOperation =
+            CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER).map_err(error)?;
+        operation
+            .SetOwnerWindow(HWND(owner as *mut _))
+            .map_err(error)?;
+        operation
+            .SetOperationFlags(
+                FOF_ALLOWUNDO
+                    | FOFX_RECYCLEONDELETE
+                    | FOF_WANTNUKEWARNING
+                    | FOF_SILENT
+                    | FOF_NOCONFIRMATION
+                    | FOF_NOERRORUI
+                    | FOFX_EARLYFAILURE,
+            )
+            .map_err(error)?;
+        let path = wide(path);
+        let item: IShellItem =
+            SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).map_err(error)?;
+        operation.DeleteItem(&item, None).map_err(error)?;
+        operation.PerformOperations().map_err(error)?;
+        if operation.GetAnyOperationsAborted().map_err(error)?.as_bool() {
+            return Err(localized(
+                "The Recycle Bin operation was cancelled or could not finish.",
+                "ごみ箱への移動が中止されたか、完了できませんでした。",
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn remove(owner: isize, ps: Vec<PathBuf>, force: bool) -> Out<Value> {
     let prefs = crate::preferences();
     let identities: Vec<_> = ps.iter().map(|p| identity(p)).collect::<Out<_>>()?;
     let local = helper(&["trash-location".as_ref()], &ps)? == "local";
@@ -357,7 +420,11 @@ fn remove(ps: Vec<PathBuf>, force: bool) -> Out<Value> {
         } else {
             localized("Move to Recycle Bin?", "ごみ箱に移しますか？")
         };
-        if !confirm(&format!("{action} ({})\n\n{listing}", ps.len()), !local) {
+        if !confirm(
+            owner,
+            &format!("{action} ({})\n\n{listing}", ps.len()),
+            !local,
+        ) {
             return Ok(Value::Null);
         }
     }
@@ -379,10 +446,7 @@ fn remove(ps: Vec<PathBuf>, force: bool) -> Out<Value> {
                 }
                 .map_err(error)?;
             } else {
-                forms(
-                    r#"Add-Type -AssemblyName Microsoft.VisualBasic;if([IO.Directory]::Exists($r.file)){[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($r.file,'OnlyErrorDialogs','SendToRecycleBin','ThrowException')}else{[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($r.file,'OnlyErrorDialogs','SendToRecycleBin','ThrowException')}"#,
-                    json!({"file":p}),
-                )?;
+                recycle(owner, p)?;
             }
             Ok(())
         })();
@@ -476,6 +540,7 @@ fn free_name(p: &Path, dir: bool, reserved: &HashSet<String>) -> PathBuf {
     unreachable!()
 }
 fn plan_file(
+    owner: isize,
     from: &Path,
     parent: &Path,
     plan: &mut Vec<Value>,
@@ -508,7 +573,14 @@ fn plan_file(
         reserved.insert(key(&to));
         plan.push(json!({"dir":true,"from":from,"to":to}));
         for f in fs::read_dir(from).map_err(error)? {
-            if !plan_file(&f.map_err(error)?.path(), &to, plan, reserved, policy)? {
+            if !plan_file(
+                owner,
+                &f.map_err(error)?.path(),
+                &to,
+                plan,
+                reserved,
+                policy,
+            )? {
                 return Ok(false);
             }
         }
@@ -522,8 +594,9 @@ fn plan_file(
             && !same(from, &to)
             && !duplicate;
         let choice = if policy == "ask" {
-            forms(
-                r#"$f=[Windows.Forms.Form]::new();$f.Text=$r.title;$f.TopMost=$true;$f.AutoSize=$true;$f.AutoSizeMode='GrowAndShrink';$f.StartPosition='CenterScreen';$panel=[Windows.Forms.FlowLayoutPanel]::new();$panel.FlowDirection='TopDown';$panel.AutoSize=$true;$l=[Windows.Forms.Label]::new();$l.AutoSize=$true;$l.Text=$r.from + [Environment]::NewLine + $r.to;$panel.Controls.Add($l);foreach($item in $r.choices){$b=[Windows.Forms.Button]::new();$b.Text=$item[1];$b.AutoSize=$true;$b.Tag=$item[0];$b.Add_Click({$f.Tag=$this.Tag;$f.Close()});$panel.Controls.Add($b)};$f.Controls.Add($panel);try{[void]$f.ShowDialog();if($f.Tag){$f.Tag}else{'cancel'}}finally{$f.Dispose()}"#,
+            owned_dialog(
+                owner,
+                r#"$f=[Windows.Forms.Form]::new();$f.Text=$r.title;$f.AutoSize=$true;$f.AutoSizeMode='GrowAndShrink';$f.StartPosition='CenterParent';$panel=[Windows.Forms.FlowLayoutPanel]::new();$panel.FlowDirection='TopDown';$panel.AutoSize=$true;$l=[Windows.Forms.Label]::new();$l.AutoSize=$true;$l.Text=$r.from + [Environment]::NewLine + $r.to;$panel.Controls.Add($l);foreach($item in $r.choices){$b=[Windows.Forms.Button]::new();$b.Text=$item[1];$b.AutoSize=$true;$b.Tag=$item[0];$b.Add_Click({$f.Tag=$this.Tag;$f.Close()});$panel.Controls.Add($b)};$f.Controls.Add($panel);try{[void]$f.ShowDialog($dialogOwner);if($f.Tag){$f.Tag}else{'cancel'}}finally{$f.Dispose()}"#,
                 {
                     let mut choices = vec![json!(["rename", localized("Keep both", "別名で保存")])];
                     if safe {
@@ -694,7 +767,7 @@ fn clipboard_files() -> Out<(&'static str, Vec<PathBuf>)> {
     Ok((mode, paths))
 }
 
-fn transfer(b: &Browse, args: &[Value]) -> Out<Value> {
+fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     let id = string(args, 0)?;
     let dir = directory(b, id)?;
     let mut mode = string(args, 2)?.to_owned();
@@ -728,7 +801,7 @@ fn transfer(b: &Browse, args: &[Value]) -> Out<Value> {
             dir.to_owned()
         }
     } else {
-        match picker("folder", "")? {
+        match picker(owner, "folder", "")? {
             Some(s) => PathBuf::from(s),
             None => return Ok(Value::Null),
         }
@@ -751,6 +824,7 @@ fn transfer(b: &Browse, args: &[Value]) -> Out<Value> {
             continue;
         }
         if !plan_file(
+            owner,
             &p,
             &dest,
             &mut rows,
@@ -946,7 +1020,7 @@ fn preview(b: &Browse, args: &[Value]) -> Out<Value> {
     *DRAFT.lock().map_err(error)? = Some((id.into(), token.clone(), rows.clone()));
     Ok(json!({"rows":rows,"token":token}))
 }
-fn zip(b: &Browse, args: &[Value]) -> Out<Value> {
+fn zip(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     let id = string(args, 0)?;
     let (base, ps) = if let Some(dir) = args.get(2).and_then(Value::as_str) {
         let dir = PathBuf::from(dir);
@@ -970,7 +1044,7 @@ fn zip(b: &Browse, args: &[Value]) -> Out<Value> {
     let name = base
         .join(ps[0].file_stem().ok_or("Select a file")?)
         .with_extension("zip");
-    let Some(target) = picker("zip", &name.to_string_lossy())? else {
+    let Some(target) = picker(owner, "zip", &name.to_string_lossy())? else {
         return Ok(Value::Null);
     };
     let target = PathBuf::from(target);
@@ -1023,12 +1097,13 @@ fn zip(b: &Browse, args: &[Value]) -> Out<Value> {
     result?;
     Ok(json!(target))
 }
-pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
+pub fn call(owner: isize, name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
     if !matches!(
         name,
         "pick"
             | "openFilePicker"
             | "pickEditor"
+            | "pickViewBackground"
             | "copyText"
             | "external"
             | "showFile"
@@ -1056,16 +1131,28 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
         match name {
             "pick" | "openFilePicker" => {
                 return Ok(json!(picker(
+                    owner,
                     if name == "pick" { "folder" } else { "file" },
                     ""
                 )?))
             }
             "pickEditor" => {
-                if let Some(editor) = picker("editor", "")? {
+                if let Some(editor) = picker(owner, "editor", "")? {
                     crate::set_preference("editor", json!(&editor))?;
                     return Ok(json!(editor));
                 }
                 return Ok(Value::Null);
+            }
+            "pickViewBackground" => {
+                let Some(background) = picker(owner, "background", "")? else {
+                    return Ok(Value::Null);
+                };
+                let file = Path::new(&background);
+                if !file.is_absolute() || !file.is_file() || !crate::media::mime(file).starts_with("image/") {
+                    return Err("Choose a supported background image".into());
+                }
+                crate::set_preference("viewBackgroundPath", json!(&background))?;
+                return Ok(json!(background));
             }
             "copyText" => {
                 let s = string(args, 0)?;
@@ -1110,7 +1197,7 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                 }
                 match string(args, 2)? {
                     "explore" => explore(p, true)?,
-                    "openAssociated" => open_associated_file(p)?,
+                    "openAssociated" => open_associated_file(owner, p)?,
                     "drag" => drag(None, &[p.to_owned()])?,
                     "copy" | "cut" => {
                         helper(&[OsStr::new(string(args, 2)?)], &[p.to_owned()])?;
@@ -1140,7 +1227,7 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                             &ps,
                         )?;
                     }
-                    _ => return remove(ps, args.get(2) == Some(&Value::Bool(true))),
+                    _ => return remove(owner, ps, args.get(2) == Some(&Value::Bool(true))),
                 }
             }
             "externalEdit" => {
@@ -1207,8 +1294,8 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                 }
             }
             "resumeRename" => return publish_receipt(reconcile(pending()?)?),
-            "transferFiles" => return publish_receipt(transfer(b, args)?),
-            "zipSelection" => return zip(b, args),
+            "transferFiles" => return publish_receipt(transfer(owner, b, args)?),
+            "zipSelection" => return zip(owner, b, args),
             _ => unreachable!(),
         }
         Ok(Value::Null)
