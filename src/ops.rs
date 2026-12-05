@@ -1024,10 +1024,11 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                 )?))
             }
             "pickEditor" => {
-                if let Some(s) = picker("editor", "")? {
-                    crate::set_preference("editor", json!(s))?
+                if let Some(editor) = picker("editor", "")? {
+                    crate::set_preference("editor", json!(&editor))?;
+                    return Ok(json!(editor));
                 }
-                return Ok(crate::preferences()["editor"].clone());
+                return Ok(Value::Null);
             }
             "copyText" => {
                 let s = string(args, 0)?;
@@ -1039,7 +1040,8 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
             "external" => {
                 let url = string(args, 0)?;
                 if !(url.starts_with("https://civitai.com/")
-                    || url.starts_with("https://huggingface.co/"))
+                    || url.starts_with("https://huggingface.co/")
+                    || url == "https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust#readme")
                     || url.chars().any(|c| c.is_control() || c == '\\')
                 {
                     return Err("Invalid model distribution URL".into());
@@ -1107,11 +1109,15 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                 let prefs = crate::preferences();
                 let editor = prefs["editor"]
                     .as_str()
+                    .map(Path::new)
+                    .filter(|path| path.is_file())
                     .ok_or("Choose an external editor in Settings")?;
-                Command::new(editor)
-                    .arg(file(b, string(args, 0)?, argument(args, 1)?)?)
-                    .spawn()
-                    .map_err(error)?;
+                let image = file(b, string(args, 0)?, argument(args, 1)?)?;
+                let mut child = Command::new(editor);
+                if let Some(dir) = editor.parent() {
+                    child.current_dir(dir);
+                }
+                child.arg(image).spawn().map_err(error)?;
             }
             "sendTargets" | "sendFiles" => {
                 let dest =

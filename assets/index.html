@@ -14,13 +14,14 @@
 #generationDialog dd{margin:0;overflow-wrap:anywhere}
 #generationDialog .chips span{padding:2px 5px;background:#344d61;color:white;border-radius:3px}
 @media print{body>*:not(#rustPrintImage){display:none!important}#rustPrintImage{display:block!important;width:100%;height:95vh;object-fit:contain}}</style></head><body>
-<div id="menuBar" role="menubar"></div><header><button id="menuToggle" aria-label="Menu" title="Menu">☰</button>
+<div id="menuBar" role="menubar"></div><header>
  <nav aria-label="フォルダー移動"><button id="home" aria-label="ホーム" title="ホーム">⌂</button><button id="back" aria-label="戻る" title="戻る (Alt+←)">←</button><button id="forward" aria-label="進む" title="進む (Alt+→)">→</button><button id="up" aria-label="親フォルダー" title="上のフォルダー (Alt+↑)">↑</button></nav>
- <form id="addressForm"><input id="address" aria-label="フォルダーのパス" spellcheck="false"></form><button id="pick">開く…</button>
+ <div id="locationBar"><form id="addressForm"><input id="address" aria-label="フォルダーのパス" spellcheck="false"></form>
+ <input type="search" id="search" aria-label="クイック検索" placeholder="クイック検索 (Ctrl+F)" title="画像名・パスを検索 (Ctrl+F)"></div><button id="pick">開く…</button>
  <div class="modes"><button id="manage" aria-pressed="true">Manage</button><button id="view" aria-pressed="false">View</button></div>
  <div id="viewTools"><button id="prev" title="前の画像">←</button><button id="next" title="次の画像">→</button><button id="full">全画面</button><button id="return">一覧に戻る</button><button id="filmToggle" aria-controls="filmstrip" aria-expanded="false"></button></div><button id="props" aria-pressed="true" title="プロパティを表示・非表示">プロパティ</button>
 <button id="options" title="オプション">設定</button></header>
-<div id="browseBar"><input type="search" id="search" aria-label="画像を検索" placeholder="画像名・パスを検索 (Ctrl+F)"><label><input id="recursive" type="checkbox">サブフォルダー</label>
+<div id="browseBar"><label><input id="recursive" type="checkbox">サブフォルダー</label>
 <select id="format" aria-label="形式"><option value="">すべての形式</option></select>
 <select id="sort" aria-label="並べ替え"><option value="created">作成日時</option><option value="modified">更新日時</option><option value="name">ファイル名</option><option value="bytes">容量</option><option value="ext">形式</option></select>
 <button id="direction" title="並び順を反転">昇順</button><select id="group" aria-label="グループ"><option value="">グループなし</option><option value="day">作成日別</option><option value="ext">形式別</option></select><label><input type="checkbox" id="markedOnly">チェックのみ</label><select id="starFilter" aria-label="星評価で絞り込み"><option value="">星評価すべて</option><option value="none">未評価</option></select><select id="labelFilter" aria-label="色ラベルで絞り込み"><option value="">色ラベルすべて</option><option value="none">ラベルなし</option></select><button id="compareSelected" disabled title="CtrlまたはShiftで画像を2枚以上選択">比較</button><button id="batchRename">一括リネーム…</button><button id="refresh" title="更新 (F5)">更新</button></div>

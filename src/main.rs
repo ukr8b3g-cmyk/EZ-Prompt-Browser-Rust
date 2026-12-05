@@ -174,7 +174,11 @@ pub fn dispatch(name: &str, a: &[Value]) -> Reply {
         return r;
     }
     match name {
-        "systemOptions" => return Ok(preferences()),
+        "systemOptions" => {
+            let mut prefs = preferences();
+            prefs["appVersion"] = json!(env!("CARGO_PKG_VERSION"));
+            return Ok(prefs);
+        }
         "setSystemOption" => return handle_pref(a),
         "color" => {
             let p = selected_path(a)?;
@@ -236,7 +240,7 @@ pub fn resource(input: &str) -> (u16, String, Vec<u8>) {
                 && part != ".."
         }) && matches!(
             Path::new(key).extension().and_then(|v| v.to_str()),
-            Some("js" | "html" | "css" | "png" | "ico")
+            Some("js" | "html" | "css" | "png" | "ico" | "gif")
         )) {
             return Err("Unknown asset".into());
         }

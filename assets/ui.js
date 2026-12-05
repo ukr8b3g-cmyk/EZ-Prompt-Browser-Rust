@@ -340,6 +340,11 @@ function addRow(parent,item,tree=false,depth=0,gen=sideVersion){
   const link=button('',async()=>{if(await api.isDir(item.path)||(fileTypes.has('raw')&&rawPattern.test(item.path))||/\.(webp|avif|gif|pspimage|psp|psd|jpe?g|png|bmp|zip|rar)$/i.test(item.path)){await openPath(item.path);if(comparePath(data?.dir,item.path))$('sidebody').querySelector('.sideLink[data-path="'+CSS.escape(item.path)+'"]')?.focus({preventScroll:true});}else await api.showFile(item.path);},item.path);link.className='sideLink';link.dataset.path=item.path;
   link.oncontextmenu=e=>{e.preventDefault();link.focus();void sidebarMenu(item.path,e).catch(failure);};link.classList.toggle('active',comparePath(data?.dir,item.path));
   const icon=document.createElement('span');icon.className='folderIcon';icon.textContent='▰';link.append(icon,document.createTextNode(item.name));row.append(link);parent.append(row);
+  if(!tree){
+    row.dataset.orderId=reviewKey(item.path);
+    link.setAttribute('aria-label',item.name);
+    link.classList.add('reorderHandle');link.title=item.path+'\n'+loc('Drag to reorder · Right-click to edit','ドラッグで並べ替え · 右クリックで編集');
+  }
   if(tree && sideTab==='tree' && link.classList.contains('active'))requestAnimationFrame(()=>{if(gen===sideVersion)link.scrollIntoView({block:'nearest'});});
   if(tree && expanded.has(item.path.toLowerCase())){
     parent.append(children);
@@ -353,18 +358,28 @@ function addRow(parent,item,tree=false,depth=0,gen=sideVersion){
 function sortSideItems(items){
   return items.sort((a,b)=>collator.compare(a.name,b.name));
 }
+function sortByOrder(items,key,id){
+  const rank=new Map(saved(key,[]).map((value,index)=>[value,index]));
+  return items.sort((a,b)=>(rank.get(id(a))??Infinity)-(rank.get(id(b))??Infinity));
+}
+function visibleFavorites(){
+  const hidden=new Set(saved('hiddenFavorites',[])),names=saved('favoriteNames',{}),items=new Map();
+  for(const f of [...imported,...extras]){
+    const key=reviewKey(f.path);
+    if(!hidden.has(key)&&!items.has(key))items.set(key,{...f,name:names[key]||f.name});
+  }
+  return sortByOrder([...items.values()],'favoriteOrder',f=>reviewKey(f.path));
+}
 async function renderSide(revealCurrent=false){
   if(revealCurrent && sideTab==='tree')for(const p of data?.ancestors||[])expanded.add(p.toLowerCase());
   const gen=++sideVersion,bar=$('tabs'),body=$('sidebody'),top=body.scrollTop;
   bar.replaceChildren();body.replaceChildren();
   const choices=[{id:'fav',name:tr('お気に入り')},{id:'tree',name:tr('ツリー')},...tabs];
   if(saved('treeFirst',true))[choices[0],choices[1]]=[choices[1],choices[0]];
-  const tabOrder=saved('tabOrder',[]);
-  const rank=id=>{const at=tabOrder.indexOf(id);return at<0?Infinity:at;};
-  choices.sort((a,b)=>rank(a.id)-rank(b.id));
+  sortByOrder(choices,'tabOrder',t=>t.id);
   for(const tab of choices){
-    const b=button(tab.name,()=>{sideTab=tab.id;void renderSide(true);},tab.path||tab.name);
-    b.dataset.orderId=tab.id;b.draggable=true;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(sideTab===tab.id));bar.append(b);
+    const b=button(tab.name,()=>{sideTab=tab.id;void renderSide(true);},(tab.path||tab.name)+'\n'+loc('Drag to reorder','ドラッグで並べ替え'));
+    b.dataset.orderId=tab.id;b.classList.add('reorderHandle');b.setAttribute('role','tab');b.setAttribute('aria-label',tab.name);b.setAttribute('aria-selected',String(sideTab===tab.id));bar.append(b);
   }
   bar.append(button('＋',async()=>{
     if(!data)return;const p=data.dir;
@@ -373,7 +388,7 @@ async function renderSide(revealCurrent=false){
     void renderSide();
   },tr('現在のフォルダーをタブに追加')));
   if(sideTab==='fav'){
-    for(const item of [...imported,...extras])if(!saved('hiddenFavorites',[]).includes(reviewKey(item.path)))addRow(body,item);
+    for(const item of visibleFavorites())addRow(body,item);
     if(!body.childElementCount)body.textContent=tr('フォルダーをここにドロップして登録');
   }else if(sideTab==='tree'){
     try{

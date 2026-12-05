@@ -1,14 +1,24 @@
 'use strict';
 const loc=(en,ja)=>language==='ja'?ja:en;
+const helpURL='https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust#readme';
+let externalEditor='';
 const commandNames={
- favorite:['Add to Favorites','お気に入りに追加'],viewImage:['Open in View','View で開く'],batch:['Batch rename…','一括リネーム…'],copyPrompt:['Copy prompt','プロンプトをコピー'],imagesOnly:['Select images only','画像だけ選択'],invert:['Invert selection','選択を反転'],newFolder:['New folder…','新しいフォルダー…'],copyFiles:['Copy files','ファイルをコピー'],paste:['Paste into folder','フォルダーに貼り付け'],all:['Select all','すべて選択'],explore:['Show in Explorer','エクスプローラーで開く'],zip:['Create ZIP…','ZIP に圧縮…'],zipFolder:['Archive current folder…','現在のフォルダーを ZIP に圧縮…'],rename:['Rename…','名前の変更…'],filename:['Copy file name','ファイル名をコピー'],open:['Open image or archive…','画像・書庫を開く…'],folder:['Open folder…','フォルダーを開く…'],print:['Print image…','画像を印刷…'],send:['Send to','送る'],cut:['Cut','切り取り'],copy:['Copy to folder…','フォルダーへコピー…'],move:['Move to folder…','フォルダーへ移動…'],permanent:['Permanently delete…','完全に削除…'],delete:['Delete…','削除…'],editor:['Open in external editor','外部エディターで開く'],slides:['Start / stop slideshow','スライドショー開始・停止'],film:['Toggle filmstrip','フィルムストリップ切替'],settings:['Settings…','設定…'],compare:['Compare selected images','選択画像を比較'],disc:['CD/DVD catalog…','CD/DVD カタログ…'],rating:['Rating','星評価'],color:['Color label','色ラベル'],zoom:['Zoom','ズーム'],check:['Toggle check','チェック切替'],actual:['Actual size','実寸'],fit:['Fit image','画面に合わせる'],width:['Fit width','幅に合わせる'],height:['Fit height','高さに合わせる'],in:['Zoom in','拡大'],out:['Zoom out','縮小']};
+ favorite:['Add to Favorites','お気に入りに追加'],viewImage:['Open in View','View で開く'],batch:['Batch rename…','一括リネーム…'],copyPrompt:['Copy prompt','プロンプトをコピー'],imagesOnly:['Select images only','画像だけ選択'],invert:['Invert selection','選択を反転'],newFolder:['New folder…','新しいフォルダー…'],copyFiles:['Copy files','ファイルをコピー'],paste:['Paste into folder','フォルダーに貼り付け'],all:['Select all','すべて選択'],explore:['Show in Explorer','エクスプローラーで開く'],zip:['Create ZIP…','ZIP に圧縮…'],zipFolder:['Archive current folder…','現在のフォルダーを ZIP に圧縮…'],rename:['Rename…','名前の変更…'],filename:['Copy file name','ファイル名をコピー'],open:['Open image or archive…','画像・書庫を開く…'],folder:['Open folder…','フォルダーを開く…'],print:['Print image…','画像を印刷…'],send:['Send to','送る'],cut:['Cut','切り取り'],copy:['Copy to folder…','フォルダーへコピー…'],move:['Move to folder…','フォルダーへ移動…'],permanent:['Permanently delete…','完全に削除…'],delete:['Delete…','削除…'],editor:['Open in external editor','外部エディターで開く'],slides:['Start / stop slideshow','スライドショー開始・停止'],film:['Toggle filmstrip','フィルムストリップ切替'],settings:['Settings…','設定…'],compare:['Compare selected images','選択画像を比較'],rating:['Rating','星評価'],color:['Color label','色ラベル'],zoom:['Zoom','ズーム'],check:['Toggle check','チェック切替'],actual:['Actual size','実寸'],fit:['Fit image','画面に合わせる'],width:['Fit width','幅に合わせる'],height:['Fit height','高さに合わせる'],in:['Zoom in','拡大'],out:['Zoom out','縮小']};
 const defaultBindings={imagesOnly:'Ctrl+Shift+A',invert:'Ctrl+I',newFolder:'Ctrl+Shift+N',copyFiles:'Ctrl+C',paste:'Ctrl+V',all:'Ctrl+A',rename:'F2',open:'Ctrl+O',print:'Ctrl+P',cut:'Ctrl+X',permanent:'Shift+Delete',delete:'Delete',copy:'Alt+C',move:'Alt+M',slides:'Ctrl+S',film:'F8',settings:'Alt+O',check:'M'};
+Object.assign(commandNames,{
+  configureEditor:['Configure external editor…','外部エディターの設定…'],
+  help:['GitHub Help','GitHubでヘルプを開く'],
+  about:['About EZ Prompt Browser Rust','EZ Prompt Browser Rustについて'],
+  editFavorite:['Rename favorite…','お気に入りの名前を変更…'],
+  removeFavorite:['Remove from Favorites','お気に入りから外す']
+});
 for(let n=0;n<=5;n++)defaultBindings['rating'+n]='Ctrl+'+n;
 const bindings=Object.assign({},defaultBindings,saved('commandKeys',{}));
 function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);if(id.startsWith('color:'))return labelNames[id.slice(6)]||loc('Clear','解除');return commandNames[id]?loc(...commandNames[id]):id;}
 function commandRows(){return viewing?[data?.visible[selected]].filter(Boolean):selectedRows();}
 function available(id){
- if(['open','folder','settings','disc','film'].includes(id))return true;
+ if(['open','folder','settings','configureEditor','film','help','about'].includes(id))return true;
+ if(id==='editor')return !data?.archive&&!entrySelection&&commandRows().length===1&&selectedIds().length===1;
  if(id==='newFolder'||id==='paste'||id==='zipFolder')return !!data&&!data.archive;
  if(['all','invert','imagesOnly'].includes(id))return !!data&&!viewing;
  if(['copyFiles','cut','zip','delete','permanent','copy','move','send'].includes(id))return !!data&&!data.archive&&selectedIds().length>0;
@@ -61,9 +71,9 @@ async function deleteSelection(permanent=false){
  msg(String(res.removed.length)+loc(' deleted',' 件削除')+(res.error?' ／ '+res.error:''));
 }
 const itemActions=['cut','copyFiles','paste','newFolder','rename','delete','permanent','copy','move','zip','explore','filename'];
-function promptItemName(path,action){
+function promptItemName(path,action,initialValue){
  const d=document.createElement('dialog'),form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('input');
- form.method='dialog';label.textContent=actionLabel(action);input.required=true;input.value=action==='rename'?path.split(/[\\/]/).pop():'';
+ form.method='dialog';label.textContent=actionLabel(action);input.required=true;input.value=initialValue??(action==='rename'?path.split(/[\\/]/).pop():'');
  label.append(input);form.append(label);
  const ok=document.createElement('button');ok.textContent=loc('Save','保存');ok.value='ok';form.append(ok);
  const cancel=button(loc('Cancel','キャンセル'),()=>d.close());cancel.type='button';form.append(cancel);d.append(form);document.body.append(d);
@@ -95,12 +105,25 @@ async function sidebarMenu(path,e){
  const items=[command('explore'),command('filename'),{separator:true},command('cut'),command('copyFiles')];
  if(folder)items.push(command('paste'),command('newFolder'));
  items.push(command('rename'),command('delete'),{separator:true},command('copy'),command('move'),command('zip'));
- if(sideTab==='fav')items.push({separator:true},{id:'unfavorite:'+path,label:loc('Remove from Favorites','お気に入りから外す')});
+ if(sideTab==='fav')items.push({separator:true},{id:'rename-favorite:'+path,label:actionLabel('editFavorite')},{id:'unfavorite:'+path,label:actionLabel('removeFavorite')});
+ else items.push({separator:true},{id:'favorite-path:'+path,label:actionLabel('favorite')});
  await api.commandsMenu(items,e.clientX,e.clientY);
 }
 async function runCommand(id){
  try{
  if(id.startsWith('side:'))return await sidebarCommand(...JSON.parse(id.slice(5)));
+ if(id.startsWith('favorite-path:')){
+   const path=id.slice('favorite-path:'.length);
+   return addFavorite({path,name:path.split(/[\\/]/).filter(Boolean).pop()||path});
+ }
+ if(id.startsWith('rename-favorite:')){
+   const path=id.slice('rename-favorite:'.length),key=reviewKey(path);
+   const item=visibleFavorites().find(f=>reviewKey(f.path)===key);
+   if(!item)return;
+   const value=(await promptItemName(path,'editFavorite',item.name))?.trim();
+   if(value){put('favoriteNames',{...saved('favoriteNames',{}),[key]:value});await renderSide();}
+   return;
+ }
  if(id.startsWith('unfavorite:')){const path=id.slice(11);extras=extras.filter(f=>!comparePath(f.path,path));put('favorites',extras);put('hiddenFavorites',[...new Set([...saved('hiddenFavorites',[]),reviewKey(path)])]);return renderSide();}
  if(id.startsWith('folder-explorer:'))return await api.exploreDir(id.slice(16));
  if(id.startsWith('folder-zip:'))return archiveDialog(id.slice(11),data?.sourceId,[]);
@@ -127,6 +150,7 @@ async function runCommand(id){
  case 'newFolder':await editEntryName(null);break;
  case 'folder':$('pick').click();break;
  case 'settings':stopSlides();$('options').click();break;
+ case 'configureEditor':stopSlides();$('options').click();$('chooseExternalEditor').focus();break;
  case 'permanent':case 'delete':await deleteSelection(id==='permanent');break;
  case 'cut':case 'copyFiles':await api.cutFiles(src,indices,id==='copyFiles');break;
  case 'paste':{const dir=data.dir;const result=await api.transferFiles(src,[],'paste',null,pasteTarget);await reflectMoves(result);if(comparePath(dir,data?.dir)){await refreshFolder();const first=result?.moves?.[0];if(first){const at=data.visible.findIndex(r=>r.key===reviewKey(first.to));if(at>=0)choose(at,{reveal:true});}}if(result?.error)throw Error(result.error);break;}
@@ -136,12 +160,21 @@ async function runCommand(id){
  case 'copy':case 'move':await transferSelection(id);break;
  case 'rename':beginFileRename();break;
  case 'filename':await copyText(data.files[selected].split(/[\\/]/).pop());break;
- case 'editor':await api.externalEdit(src,data.visible[selected].index);break;
+ case 'editor':{
+   const image=rows[0].index;
+   if(externalEditor){
+     try{await api.externalEdit(src,image);break;}
+     catch(e){if(e.message!=='Choose an external editor in Settings')throw e;}
+   }
+   if(await chooseExternalEditor())await api.externalEdit(src,image);
+   break;
+ }
  case 'print':await api.printImage(src,data.visible[selected].index);break;
  case 'compare':openCompare();break;
  case 'film':put('filmEnabled',!saved('filmEnabled',false));drawFilmstrip();break;
  case 'slides':if(sliding){stopSlides();break;}if(!viewing)enterView();sliding=true;if($('large').dataset.ready===activeImage)slideReady($('large'));break;
- case 'disc':await discManager();break;
+ case 'help':await api.external(helpURL);break;
+ case 'about':await openAbout();break;
  default:zoomImage(id);
  }
  }catch(e){failure(e);}
@@ -158,10 +191,11 @@ async function selectionMenu(event,folder=null){
  await api.commandsMenu(items,event.clientX,event.clientY);
 }
 const menuGroups={
- file:['open','folder','newFolder','explore',null,'zip','zipFolder',null,'print','send','editor'],
+ file:['open','folder','newFolder','explore',null,'zip','zipFolder',null,'print','send'],
  edit:['cut','copyFiles','paste',null,'rename','delete','permanent','filename','copy','move',null,'all','imagesOnly','invert',null,'check','rating','color'],
  view:['compare','zoom','film','slides'],
- tools:['settings',null,'disc']
+ tools:['externalEditors',null,'settings'],
+ help:['help','about']
 };
 async function popupActions(group,x,y,side=null){
  try{
@@ -176,20 +210,30 @@ async function popupActions(group,x,y,side=null){
   if(id==='zoom')children=['in','out','fit','actual','width','height'].map(k=>entry(k));
   if(id==='rating')children=Array.from({length:6},(_,n)=>entry('rating'+n,n?'★ '+n:loc('Clear','解除')));
   if(id==='color')children=['',...Object.keys(labelNames)].map(k=>entry('color:'+k,labelNames[k]||loc('Clear','解除')));
+  if(id==='externalEditors'){
+   items.push({label:loc('External Editors','外部エディター'),children:['editor','configureEditor'].map(k=>entry(k))});continue;
+  }
   items.push(children?.length?{label:actionLabel(id),children}:entry(id));
  }
  await api.commandsMenu(items,x,y);
  }catch(e){failure(e);}
 }
-async function discManager(){
- const dialog=document.createElement('dialog'),heading=document.createElement('h2');heading.textContent=actionLabel('disc');dialog.append(heading);document.body.append(dialog);
- dialog.append(button(loc('Close','閉じる'),()=>dialog.close()));dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
- const drives=await api.opticalDrives(),list=document.createElement('select'),search=document.createElement('input'),results=document.createElement('pre');
- async function find(){const id=list.value,query=search.value,files=id?await api.discFiles(id,query):[];if(id===list.value&&query===search.value)results.textContent=files.map(f=>f.name).join('\n');}
- async function sync(){list.replaceChildren();for(const d of await api.discs())list.add(new Option(d.label+' ('+d.count+')',d.id));await find();}
- for(const drive of drives){const b=button(loc('Index disc ','ディスク登録 ')+drive.root,async()=>{try{b.disabled=true;await api.indexDisc(drive.root);await sync();}catch(e){failure(e);}finally{b.disabled=false;}});b.disabled=!drive.id;dialog.append(b);}
- if(!drives.some(d=>d.id))dialog.append(document.createTextNode(loc(' No data disc inserted. ',' データディスクがありません。')));
- search.type='search';search.placeholder=loc('Search disc catalog','ディスクを検索');list.onchange=search.oninput=()=>find().catch(failure);dialog.append(list,search,results);await sync();
+async function openAbout(){
+ const {appVersion}=await api.systemOptions();
+ const dialog=document.createElement('dialog');
+ dialog.id='aboutDialog';
+ dialog.setAttribute('aria-labelledby','aboutTitle');
+ const mascot=new Image();
+ mascot.src='about-character.gif';mascot.alt='';
+ const title=document.createElement('h2'),version=document.createElement('p'),description=document.createElement('p');
+ title.id='aboutTitle';title.textContent='EZ Prompt Browser Rust';
+ version.textContent='v'+appVersion;version.className='aboutVersion';
+ description.textContent=loc('Browse local images and read ComfyUI and A1111 generation metadata.','ローカル画像を閲覧し、ComfyUIとA1111の生成情報を確認できます。');
+ const links=document.createElement('div');links.className='aboutActions';
+ const close=button(loc('Close','閉じる'),()=>dialog.close());close.autofocus=true;
+ links.append(button(actionLabel('help'),()=>api.external(helpURL).catch(failure)),close);
+ dialog.append(mascot,title,version,description,links);
+ dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
 }
 function archiveDialog(dir,src,indices,sidebarPath=null){
  const d=document.createElement('dialog');document.body.append(d);
@@ -335,9 +379,7 @@ async function setupCommands(){
  installMarquee();
  $('filmToggle').textContent=loc('Filmstrip','フィルムストリップ');$('filmToggle').onclick=()=>runCommand('film');
  const prefs=await api.systemOptions(),bar=$('menuBar');
- bar.hidden=!saved('menuVisible',true);
- $('menuToggle').onclick=()=>{bar.hidden=!bar.hidden;put('menuVisible',!bar.hidden);};
- for(const [id,ja] of Object.entries({file:'ファイル',edit:'編集',view:'表示',tools:'ツール'})){
+ for(const [id,ja] of Object.entries({file:'ファイル',edit:'編集',view:'表示',tools:'ツール',help:'ヘルプ'})){
   const b=button(loc(id[0].toUpperCase()+id.slice(1),ja),()=>{const box=b.getBoundingClientRect();void popupActions(id,box.left,box.bottom,document.activeElement.closest('.sideLink')?.dataset.path);});b.onmousedown=e=>e.preventDefault();bar.append(b);
  }
  api.onMenuChoice(runCommand);
@@ -363,7 +405,10 @@ async function setupCommands(){
    ['overwrite',loc('Overwrite','上書き')],['skip',loc('Skip','スキップ')]
  ],prefs.fileConflict||'rename',v=>api.setSystemOption('fileConflict',v));
  const deleteHint=document.createElement('small');deleteHint.textContent=loc('On network shares, permanent deletion always requires confirmation.','ネットワーク共有では、完全削除の前に必ず確認します。');files.append(deleteHint);
- const editor=document.createElement('output');editor.textContent=prefs.editor||'';files.append(button(loc('Choose external editor…','外部エディターを指定…'),async()=>{try{editor.textContent=await api.pickEditor();}catch(e){failure(e);}}),editor);
+ externalEditor=prefs.editor||'';
+ const pickEditor=button(loc('Choose external editor…','外部エディターを指定…'),()=>chooseExternalEditor().catch(failure));
+ pickEditor.id='chooseExternalEditor';
+ const editor=document.createElement('output');editor.id='externalEditor';files.append(pickEditor,editor);showExternalEditor();
  check($('resident').closest('fieldset'),loc('Start in notification area when resident mode is enabled','常駐が有効なときは通知領域で起動'),!!prefs.trayStart,v=>api.setSystemOption('trayStart',v));
  check($('resume').closest('fieldset'),loc('Show thumbnails on folders','フォルダーにサムネイルを表示'),saved('folderThumbnails',true),v=>{put('folderThumbnails',v);if(data){drawFolderEntries();draw();}});
  check($('resume').closest('fieldset'),loc('Show other file types in Manage','Manage にその他のファイルも表示'),saved('showOtherFiles',true),v=>{put('showOtherFiles',v);if(data){drawFolderEntries();draw();}});
@@ -391,6 +436,9 @@ async function setupCommands(){
  const container=$('commandPrefs');
  const sectionOf=id=>$(id).closest('fieldset');
  sectionOf('resume').append($('treeFirst').closest('label'));
+ const tabHelp=document.createElement('small');
+ tabHelp.textContent=loc('Drag tabs or favorites to reorder them. Right-click a favorite to rename or remove it.','タブやお気に入りはドラッグで並べ替えられます。お気に入りの名前変更と解除は右クリックから行えます。');
+ sectionOf('resume').append(tabHelp);
  const languagePrefs=sectionOf('uiLanguage');
  languagePrefs.querySelector('legend').remove();
  const viewPrefs=sectionOf('defaultZoom');
@@ -400,4 +448,12 @@ async function setupCommands(){
    sectionOf('resident'),sectionOf('standardFormats'),plugins,sectionOf('rendererMode'),
    sectionOf('catalogDir'),sectionOf('cacheLimit')];
  container.replaceChildren(...ordered);
+}
+function showExternalEditor(){
+ $('externalEditor').textContent=externalEditor||loc('No external editor configured','外部エディター未設定');
+}
+async function chooseExternalEditor(){
+ const chosen=await api.pickEditor();
+ if(chosen){externalEditor=chosen;showExternalEditor();}
+ return chosen;
 }

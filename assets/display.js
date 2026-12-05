@@ -88,25 +88,54 @@ function setupSplitter(id,pane,sign){
   grip.onlostpointercapture=()=>{if(origin)put(key,side.offsetWidth);origin=null;};
   grip.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.stopPropagation();e.preventDefault();put(key,width(side.offsetWidth+sign*(e.key==='ArrowRight'?10:-10)));}};
 }
-function setupOrdering(container,items,key){
-  let source=null;
+function setupOrdering(container,items,key,changed=()=>{}){
+  let drag=null,ignoreClick=false;
   const group=target=>items().find(el=>el===target||el.contains(target));
   function move(from,to){
     if(!from||!to||from===to)return;
     const ordered=items(),a=ordered.indexOf(from),b=ordered.indexOf(to);
     if(a<b)to.after(from);else to.before(from);
     put(key,items().map(e=>e.dataset.orderId||e.id));
-    if(key==='tabOrder'){
-      const first=items()[0].dataset.orderId==='tree';put('treeFirst',first);$('treeFirst').checked=first;
-    }
+    changed(items());
   }
-  container.addEventListener('dragstart',e=>{
-    if(!e.target.draggable)return;
-    source=group(e.target);if(source){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',source.dataset.orderId||source.id);}
+  function finish(){
+    drag?.target?.classList.remove('reorderTarget');
+    drag=null;
+  }
+  container.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!e.target.closest('.reorderHandle'))return;
+    const source=group(e.target);
+    if(source)drag={source,id:e.pointerId,x:e.clientX,y:e.clientY,active:false,target:null};
   });
-  container.addEventListener('dragover',e=>{if(source&&group(e.target))e.preventDefault();});
-  container.addEventListener('drop',e=>{if(source){e.preventDefault();e.stopPropagation();move(source,group(e.target));source=null;}});
-  container.addEventListener('dragend',()=>{source=null;});
+  container.addEventListener('pointermove',e=>{
+    if(drag?.id!==e.pointerId)return;
+    if(!(e.buttons&1)){finish();return;}
+    if(!drag.active){
+      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+      drag.active=true;
+      container.setPointerCapture(e.pointerId);
+    }
+    drag.target?.classList.remove('reorderTarget');
+    const target=group(document.elementFromPoint(e.clientX,e.clientY));
+    drag.target=target===drag.source?null:target;
+    drag.target?.classList.add('reorderTarget');
+  });
+  container.addEventListener('pointerup',e=>{
+    if(drag?.id!==e.pointerId)return;
+    if(drag.active){
+      move(drag.source,drag.target);
+      ignoreClick=true;setTimeout(()=>{ignoreClick=false;},0);
+    }
+    finish();
+  });
+  container.addEventListener('pointercancel',finish);
+  container.addEventListener('lostpointercapture',finish);
+  container.addEventListener('click',e=>{
+    if(ignoreClick){e.preventDefault();e.stopImmediatePropagation();}
+  },true);
+  container.addEventListener('dragstart',e=>{
+    if(e.target.closest('.reorderHandle'))e.preventDefault();
+  });
   container.addEventListener('keydown',e=>{
     const target=group(e.target);
     if(!target||!e.altKey||!e.shiftKey||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
@@ -120,10 +149,14 @@ async function setupDisplay(){
     const panel=sections().find(el=>el.id===id);if(panel)$('boxMap').before(panel);
   }
   for(const panel of sections()){
-    const grip=panel.querySelector('summary,h3');if(grip){grip.draggable=true;grip.tabIndex=0;grip.title=language==='ja'?'ドラッグで順番を変更':'Drag to reorder';}
+    const grip=panel.querySelector('summary,h3');if(grip){grip.classList.add('reorderHandle');grip.tabIndex=0;grip.title=loc('Drag to reorder','ドラッグで並べ替え');}
   }
   setupOrdering($('properties'),sections,'sectionOrder');
-  setupOrdering($('tabs'),()=>[...$('tabs').querySelectorAll('[role=tab]')],'tabOrder');
+  setupOrdering($('tabs'),()=>[...$('tabs').querySelectorAll('[role=tab]')],'tabOrder',ordered=>{
+    const first=ordered.find(tab=>['tree','fav'].includes(tab.dataset.orderId));
+    const treeFirst=first?.dataset.orderId==='tree';put('treeFirst',treeFirst);$('treeFirst').checked=treeFirst;
+  });
+  setupOrdering($('sidebody'),()=>[...$('sidebody').querySelectorAll('.sideRow[data-order-id]')],'favoriteOrder');
   setupSplitter('splitLeft','sidebar',1);setupSplitter('splitRight','properties',-1);
   $('treeFirst').checked=saved('treeFirst',true);
   $('treeFirst').onchange=()=>{put('treeFirst',$('treeFirst').checked);const first=$('treeFirst').checked?'tree':'fav';put('tabOrder',[first,...saved('tabOrder',[]).filter(id=>id!==first)]);sideTab=$('treeFirst').checked?'tree':'fav';renderSide(true);};
