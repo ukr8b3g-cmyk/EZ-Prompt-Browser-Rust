@@ -9,6 +9,7 @@ Object.assign(commandNames,{
   configureEditor:['Configure external editor…','外部エディターの設定…'],
   help:['GitHub Help','GitHubでヘルプを開く'],
   about:['About EZ Prompt Browser Rust','EZ Prompt Browser Rustについて'],
+  openAssociated:['Open with the Windows default app','Windowsの既定のアプリで開く'],
   editFavorite:['Rename favorite…','お気に入りの名前を変更…'],
   removeFavorite:['Remove from Favorites','お気に入りから外す']
 });
@@ -18,6 +19,7 @@ function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);
 function commandRows(){return viewing?[data?.visible[selected]].filter(Boolean):selectedRows();}
 function available(id){
  if(['open','folder','settings','configureEditor','film','help','about'].includes(id))return true;
+ if(id==='openAssociated')return Boolean(entrySelection&&!entrySelection.directory&&!isBrowserArchive(entrySelection.name)&&selectedIds().length===1);
  if(id==='editor')return !data?.archive&&!entrySelection&&commandRows().length===1&&selectedIds().length===1;
  if(id==='newFolder'||id==='paste'||id==='zipFolder')return !!data&&!data.archive;
  if(['all','invert','imagesOnly'].includes(id))return !!data&&!viewing;
@@ -131,12 +133,12 @@ async function runCommand(id){
  const pasteTarget=id.startsWith('paste-into:')?id.slice(11):null;
  if(pasteTarget)id='paste';
  if(!available(id))return;
- if(entrySelection&&['explore','filename','rename'].includes(id)){
+ if(entrySelection&&['explore','filename','rename','openAssociated'].includes(id)){
    const f=entrySelection;
    if(id==='rename'){await editEntryName(f);return;}
    if(id==='filename')return await copyText(f.name);
    if(id==='explore'&&f.directory)return await api.exploreDir(f.path);
-   return await api.entryAction(data.sourceId,f.path,id==='copyFiles'?'copy':id);
+   return await api.entryAction(data.sourceId,f.path,id);
  }
  const rows=commandRows(),indices=data?selectedIds():[],src=data?.sourceId;
  if(id.startsWith('dest:'))return await api.sendFiles(src,indices,id.slice(5));
@@ -187,6 +189,7 @@ async function selectionMenu(event,folder=null){
  const items=[item('viewImage'),item('compare'),item('explore'),sep,group('Select','選択',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),children:[item('check'),group('Rating','星評価',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
  item('cut'),item('copyFiles'),folder?{id:'paste-into:'+folder,label:loc('Paste into this folder','このフォルダーに貼り付け')}:item('paste'),item('delete'),item('rename'),sep,
  item('copy'),item('move'),item('zip'),sep,item('filename'),item('copyPrompt'),item('batch'),item('editor'),item('print')];
+ if(available('openAssociated'))items.splice(0,2,item('openAssociated'));
  const targets=available('send')?await api.sendTargets().catch(()=>[]):[];if(targets.length)items.splice(items.length-1,0,{label:actionLabel('send'),children:targets.map(t=>({id:'dest:'+t,label:t}))});
  await api.commandsMenu(items,event.clientX,event.clientY);
 }
@@ -354,19 +357,21 @@ async function loadCoverLane(){
   }
  }finally{worker?.terminate();}
 }
+function isBrowserArchive(name){return /\.(zip|rar)$/i.test(name);}
 function drawFolderEntries(){
  coverObserver.disconnect();coverQueue.clear();lastLayout=null;folderCount=0;
  const root=$('folderEntries');root.replaceChildren();entrySelection=null;
  if(data.archive)return;
  const c=criteria(),words=c.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
- const dirs=data.dirs||[],files=(data.other||[]).filter(f=>saved('showOtherFiles',true)||/\.(zip|rar)$/i.test(f.name));
+ const showOtherFiles=saved('showOtherFiles',false);
+ const dirs=data.dirs||[],files=(data.other||[]).filter(f=>showOtherFiles||isBrowserArchive(f.name));
  const sorted=(arr)=>arr.slice().sort((a,b)=>collator.compare(a.name,b.name));
  for(const entry of [...sorted(dirs).map(r=>({...r,directory:true})),...sorted(files)]){
   if(!words.every(w=>entry.name.toLowerCase().includes(w))||(!entry.directory&&(c.format||c.marked||c.stars||c.label)))continue;
   const b=document.createElement('button');b.type='button';b.className='fileEntry';b.title=entry.path;b.dataset.path=entry.path;b.draggable=true;
-  const icon=document.createElement('span');icon.className=entry.directory?'folderFace':'fileFace';icon.textContent=entry.directory?'':/\.(zip|rar)$/i.test(entry.name)?'▣':'▤';const label=document.createElement('span');label.textContent=entry.name;b.append(icon,label);
+  const icon=document.createElement('span');icon.className=entry.directory?'folderFace':'fileFace';icon.textContent=entry.directory?'':isBrowserArchive(entry.name)?'▣':'▤';const label=document.createElement('span');label.textContent=entry.name;b.append(icon,label);
   b.entry=entry;const select=e=>pickItem(entry.path,e);
-  const open=()=>entry.directory||/\.(zip|rar)$/i.test(entry.name)?openPath(entry.path):api.entryAction(data.sourceId,entry.path,'explore').catch(failure);
+  const open=()=>entry.directory||isBrowserArchive(entry.name)?openPath(entry.path):api.entryAction(data.sourceId,entry.path,'openAssociated').catch(failure);
   b.onclick=select;b.ondblclick=open;b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();void open();}};
   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();if(!isPicked(entry.path))select();void selectionMenu(e,entry.directory?entry.path:null);};
   root.append(b);if(entry.directory)folderCount++;if(entry.directory&&saved('folderThumbnails',true))coverObserver.observe(b);
@@ -411,7 +416,7 @@ async function setupCommands(){
  const editor=document.createElement('output');editor.id='externalEditor';files.append(pickEditor,editor);showExternalEditor();
  check($('resident').closest('fieldset'),loc('Start in notification area when resident mode is enabled','常駐が有効なときは通知領域で起動'),!!prefs.trayStart,v=>api.setSystemOption('trayStart',v));
  check($('resume').closest('fieldset'),loc('Show thumbnails on folders','フォルダーにサムネイルを表示'),saved('folderThumbnails',true),v=>{put('folderThumbnails',v);if(data){drawFolderEntries();draw();}});
- check($('resume').closest('fieldset'),loc('Show other file types in Manage','Manage にその他のファイルも表示'),saved('showOtherFiles',true),v=>{put('showOtherFiles',v);if(data){drawFolderEntries();draw();}});
+ check($('resume').closest('fieldset'),loc('Show other files in Manage','Manageにその他のファイルを表示'),saved('showOtherFiles',false),v=>{put('showOtherFiles',v);applyList();});
  const plugins=section('Archive plug-ins (7-Zip)','書庫プラグイン（7-Zip）');
  for(const k of ['zip','rar'])check(plugins,k.toUpperCase(),prefs[k]!==false,v=>api.setSystemOption(k,v));
  const show=section('Slideshow','スライドショー');
@@ -419,10 +424,10 @@ async function setupCommands(){
  select(show,loc('Transition','切り替え効果'),[['cut',loc('None','なし')],['fade',loc('Fade','フェード')],['slide',loc('Slide','スライド')],['auto',loc('Random','自動')]],saved('slideEffect','fade'),v=>put('slideEffect',v));
  check(show,loc('Repeat','繰り返す'),saved('slideLoop',false),v=>put('slideLoop',v));
  const appearance=section('Appearance','外観');
+ const viewPrefs=$('defaultZoom').closest('fieldset');
  const applyTheme=v=>{document.body.dataset.theme=v;put('theme',v);};applyTheme(saved('theme','original'));
  select(appearance,loc('Theme','テーマ'),[['graphite',loc('Graphite gray','グラファイトグレー')],['original','Original'],['charcoal','Charcoal'],['slate','Slate']],saved('theme','original'),applyTheme);
- const bg=document.createElement('input');bg.type='color';bg.value=saved('viewBackground','#101214');$('stage').style.backgroundColor=bg.value;bg.oninput=()=>{put('viewBackground',bg.value);$('stage').style.backgroundColor=bg.value;};field(appearance,loc('View background','View の背景'),bg);
- appearance.append(button(loc('Default background','既定の背景'),()=>{bg.value='#101214';bg.oninput();}));
+ const bg=document.createElement('input');bg.type='color';bg.value=saved('viewBackground','#101214');$('stage').style.backgroundColor=bg.value;bg.oninput=()=>{put('viewBackground',bg.value);$('stage').style.backgroundColor=bg.value;};
  check(appearance,loc('Preview selected image in Manage','Manage のプロパティに画像を表示'),saved('browsePreviewEnabled',false),v=>{put('browsePreviewEnabled',v);showBrowsePreview();});
  const keys=section('Keyboard shortcuts','ショートカットキー'),actions=document.createElement('select'),key=document.createElement('input');
  for(const id of Object.keys(defaultBindings))actions.add(new Option(id.startsWith('rating')?actionLabel('rating')+' '+id.slice(-1):actionLabel(id),id));
@@ -441,8 +446,10 @@ async function setupCommands(){
  sectionOf('resume').append(tabHelp);
  const languagePrefs=sectionOf('uiLanguage');
  languagePrefs.querySelector('legend').remove();
- const viewPrefs=sectionOf('defaultZoom');
- for(const id of ['defaultZoom','reduce','resetZoom','clickZoom','hideCursor','instant','prefetch','retain'])viewPrefs.append($(id).closest('label'));
+ for(const id of ['defaultZoom','resizeMode','resetZoom','clickZoom'])viewPrefs.append($(id).closest('label'));
+ field(viewPrefs,loc('Background color','背景色'),bg);
+ viewPrefs.append(button(loc('Reset background color','既定の背景色に戻す'),()=>{bg.value='#101214';bg.oninput();}));
+ for(const id of ['hideCursor','wrapImages','instant','prefetch','retain'])viewPrefs.append($(id).closest('label'));
  const ordered=[languagePrefs,sectionOf('resume'),viewPrefs,appearance,
    files,sectionOf('autoLookup'),sectionOf('minKB'),keys,show,sectionOf('shellSpace'),
    sectionOf('resident'),sectionOf('standardFormats'),plugins,sectionOf('rendererMode'),

@@ -59,12 +59,21 @@ body[data-theme="graphite"] :is(#listing,#stage){background:#444}body[data-theme
 /* Address and Quick Search share a row in Manage. */
 #locationBar { display:flex; flex:1; align-items:center; gap:5px; min-width:70px; }
 #locationBar #addressForm { min-width:0; }
-#locationBar #search { flex:0 0 clamp(96px,19vw,260px); width:0; }
-body.viewing #locationBar #search { display:none; }
+#quickSearch { display:flex; flex:0 0 clamp(120px,19vw,260px); gap:3px; min-width:0; }
+#quickSearch #search { flex:1; width:0; min-width:0; }
+#searchHistoryButton { flex:none; width:26px; padding:0; }
+#quickSearchHistory {
+  position:fixed; inset:auto; margin:0; width:min(300px,calc(100vw - 8px)); max-height:min(320px,55vh);
+  overflow:auto; padding:4px; border:1px solid var(--dialog-edge); border-radius:4px;
+  color:var(--dialog-text); background:var(--dialog-bg);
+}
+#quickSearchHistory button { display:block; width:100%; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#quickSearchHistory p { margin:6px; }
+body.viewing #quickSearch { display:none; }
 @media (max-width:740px) {
   header { flex-wrap:wrap; }
   #locationBar { order:1; flex-basis:100%; }
-  #locationBar #search { flex-basis:36%; }
+  #quickSearch { flex-basis:36%; }
 }
 
 dialog::backdrop { background:transparent; }

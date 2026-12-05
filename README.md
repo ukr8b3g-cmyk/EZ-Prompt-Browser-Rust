@@ -1,4 +1,4 @@
-[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64.zip) · [MIT License](LICENSE)
+[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.1/EZ-Prompt-Browser-Rust-1.0.1-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.1/EZ-Prompt-Browser-Rust-1.0.1-Windows-x64.zip) · [MIT License](LICENSE)
 
 ![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
 
@@ -18,8 +18,8 @@ Language is the first option in **Settings**. Turn off **Show the folder tree fi
 
 ## What is included
 
-- **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, filename filtering, sorting, grouping, check marks, ratings, color labels, and side-by-side image viewing with independent rotation.
-- **View** — zoom and pan, mouse-wheel navigation, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
+- **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, Quick Search with history, sorting, grouping, check marks, ratings, color labels, and side-by-side image viewing with independent rotation.
+- **View** — adjustable fit and zoom settings, mouse-wheel navigation with optional wraparound, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
 - **Prompt Viewer** — positive and negative prompts, generation settings, model and LoRA names recorded in the image, and BBox previews where available. Format or edit the displayed prompt and copy it or save it as text. Model source lookup can contact Civitai and Hugging Face and can be disabled in Settings.
 - **Windows file operations** — copy, cut, paste, drag and drop with Explorer, rename, batch rename, recycle-bin settings, copy or move to a folder, and ZIP creation.
 - **Formats and catalog** — common still images, animated GIF/WebP, PSD and PSP previews, optional camera RAW previews, Exif and ICC display, catalog search, and thumbnail cache maintenance.
@@ -76,7 +76,7 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 
 ### インストールと基本操作
 
-1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/latest/download/EZ-Prompt-Browser-Rust-1.0.0-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
+1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.1/EZ-Prompt-Browser-Rust-1.0.1-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.1/EZ-Prompt-Browser-Rust-1.0.1-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
 2. 初回は英語で **Folder tree** が開きます。ツリーからフォルダーを選ぶか、アドレス欄にパスを入力します。
 3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替え、ホイールで画像を送り、EnterでManageの選択位置に戻れます。
 
@@ -86,8 +86,8 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 
 ### 主な機能
 
-- **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、ファイル名検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の並列表示と個別回転。
-- **View** — 拡大とパン、マウスホイールでの画像送り、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
+- **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、履歴付きのクイック検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の並列表示と個別回転。
+- **View** — 画像のフィットと倍率の設定、マウスホイールでの画像送りとループ設定、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
 - **プロンプトビューアー** — ポジティブ・ネガティブプロンプト、生成設定、画像に記録されたモデル・LoRA、BBox表示。プロンプトの整形、表示内容の編集、コピー、TXT保存に対応します。Civitai／Hugging Faceへの照合は設定でオフにできます。
 - **ファイル操作** — コピー・切り取り・貼り付け、エクスプローラーとのドラッグ＆ドロップ、名前変更・一括リネーム、ごみ箱の設定、フォルダーへのコピー・移動、ZIP作成。
 - **対応画像とカタログ** — 一般的な静止画、アニメーションGIF／WebP、PSD／PSPのプレビュー、設定で有効にできるカメラRAWプレビュー、Exif／ICC表示、カタログ検索、サムネイルキャッシュの整理。

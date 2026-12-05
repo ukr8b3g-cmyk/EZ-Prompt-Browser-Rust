@@ -32,9 +32,13 @@ use windows::{
                 DROPEFFECT_MOVE,
             },
         },
-        UI::Shell::{
-            BHID_DataObject, Common::ITEMIDLIST, DragQueryFileW, ILCreateFromPathW, ILFree,
-            SHCreateShellItemArrayFromIDLists, SHDoDragDrop, HDROP,
+        UI::{
+            Shell::{
+                BHID_DataObject, Common::ITEMIDLIST, DragQueryFileW, ILCreateFromPathW, ILFree,
+                SHCreateShellItemArrayFromIDLists, SHDoDragDrop, ShellExecuteW, HDROP,
+                SE_ERR_NOASSOC,
+            },
+            WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
 };
@@ -290,6 +294,39 @@ fn explore(p: &Path, select: bool) -> Out<()> {
     }
     cmd.spawn().map_err(error)?;
     Ok(())
+}
+fn open_associated_file(path: &Path) -> Out<()> {
+    if !path.is_file() {
+        return Err("File not found".into());
+    }
+    let file = wide(path);
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR::null(),
+            PCWSTR(file.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    }
+    .0 as isize;
+    if result > 32 {
+        return Ok(());
+    }
+    let ja = crate::preferences()["language"] == "ja";
+    if result == SE_ERR_NOASSOC as isize {
+        return Err(if ja {
+            "Windowsでこのファイルに関連付けられたアプリがありません".into()
+        } else {
+            "No Windows app is associated with this file".into()
+        });
+    }
+    Err(if ja {
+        format!("Windowsでファイルを開けませんでした ({result})")
+    } else {
+        format!("Windows could not open this file ({result})")
+    })
 }
 fn remove(ps: Vec<PathBuf>, force: bool) -> Out<Value> {
     let prefs = crate::preferences();
@@ -1073,6 +1110,7 @@ pub fn call(name: &str, args: &[Value], b: &Browse) -> Option<Out<Value>> {
                 }
                 match string(args, 2)? {
                     "explore" => explore(p, true)?,
+                    "openAssociated" => open_associated_file(p)?,
                     "drag" => drag(None, &[p.to_owned()])?,
                     "copy" | "cut" => {
                         helper(&[OsStr::new(string(args, 2)?)], &[p.to_owned()])?;

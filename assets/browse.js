@@ -1,5 +1,6 @@
 'use strict';
-const options=Object.assign({resume:true,homeDir:'',perDir:true,prefetch:true,retain:true,instant:true,hideCursor:true,defaultZoom:'fit',reduce:true,resetZoom:true,clickZoom:true,autoLookup:true,modelDir:''},saved('options',{}));
+const savedOptions=saved('options',{});
+const options=Object.assign({resume:true,homeDir:'',perDir:true,prefetch:true,retain:true,instant:true,hideCursor:true,defaultZoom:'fit',resizeMode:savedOptions.reduce===false?'both':'reduce',resetZoom:true,clickZoom:true,wrapImages:false,autoLookup:true,modelDir:''},savedOptions);
 let systemHome='',lastLayout=null,sessionTimer;
 const folderSort=saved('folderSort',{}),collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
 for(const ext of ['PNG','JPEG','WebP','PSD','AVIF','GIF','BMP','PSP','RAW'])$('format').add(new Option(ext,ext.toLowerCase()));
@@ -98,7 +99,54 @@ function toggleMark(){
 }
 $('direction').onclick=()=>{setDirection(!criteria().desc);changeSort();};
 for(const id of ['sort','group'])$(id).onchange=changeSort;
-for(const id of ['search','format','minKB','maxKB','markedOnly','starFilter','labelFilter'])$(id).addEventListener('input',applyList);
+for(const id of ['format','minKB','maxKB','markedOnly','starFilter','labelFilter'])$(id).addEventListener('input',applyList);
+const search=$('search'),searchHistoryPopup=$('quickSearchHistory'),searchHistorySizeInput=$('searchHistorySize');
+let searchHistorySize=saved('quickSearchHistorySize',5);
+let recentSearches=saved('quickSearchTerms',[]).slice(0,searchHistorySize);
+let searchEdited=false;
+function storeRecentSearches(terms){
+  recentSearches=terms.slice(0,searchHistorySize);
+  put('quickSearchTerms',recentSearches);
+  $('clearSearchHistory').disabled=!recentSearches.length;
+}
+function commitSearch(){
+  if(!searchEdited)return;
+  searchEdited=false;
+  const term=search.value.trim();
+  if(term&&searchHistorySize>0){
+    const key=term.toLowerCase();
+    storeRecentSearches([term,...recentSearches.filter(value=>value.toLowerCase()!==key)]);
+  }
+}
+search.addEventListener('input',()=>{searchEdited=true;applyList();});
+search.addEventListener('blur',commitSearch);
+search.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commitSearch();}
+});
+searchHistoryPopup.addEventListener('beforetoggle',e=>{
+  if(e.newState!=='open')return;
+  searchHistoryPopup.replaceChildren();
+  for(const term of recentSearches){
+    searchHistoryPopup.append(button(term,()=>{
+      search.value=term;searchEdited=true;commitSearch();
+      searchHistoryPopup.hidePopover();applyList();search.focus();
+    }));
+  }
+  if(!recentSearches.length){
+    const empty=document.createElement('p');empty.textContent=tr('検索履歴はありません');searchHistoryPopup.append(empty);
+  }
+  const bounds=$('quickSearch').getBoundingClientRect();
+  searchHistoryPopup.style.left=Math.max(4,Math.min(innerWidth-Math.min(300,innerWidth-8)-4,bounds.left))+'px';
+  searchHistoryPopup.style.top=(bounds.bottom+3)+'px';
+});
+searchHistorySizeInput.value=searchHistorySize;
+searchHistorySizeInput.addEventListener('change',()=>{
+  const size=searchHistorySizeInput.valueAsNumber;
+  if(!Number.isSafeInteger(size)||size<0){searchHistorySizeInput.value=searchHistorySize;return;}
+  searchHistorySize=size;put('quickSearchHistorySize',size);storeRecentSearches(recentSearches);
+});
+$('clearSearchHistory').disabled=!recentSearches.length;
+$('clearSearchHistory').onclick=()=>{searchEdited=false;storeRecentSearches([]);};
 $('recursive').onchange=refreshFolder;$('refresh').onclick=refreshFolder;
 function closeMenu(){$('contextMenu').hidden=true;}
 $('listing').addEventListener('contextmenu',e=>{
@@ -120,7 +168,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 function saveSession(){if(data && options.resume)put('session',snapshot());}
-window.addEventListener('beforeunload',saveSession);
+window.addEventListener('beforeunload',()=>{commitSearch();saveSession();});
 $('listing').addEventListener('scroll',()=>{clearTimeout(sessionTimer);sessionTimer=setTimeout(saveSession,350);});
 for(const [id,value] of Object.entries(options)){
   const input=$(id);if(!input)continue;
@@ -128,7 +176,10 @@ for(const [id,value] of Object.entries(options)){
   input.onchange=()=>{options[id]=input.type==='checkbox'?input.checked:input.value;put('options',options);
     if(id==='homeDir')home=options.homeDir||systemHome;
     if(id==='autoLookup'||id==='modelDir')displayResources(shownResources);
-    if(viewing)sizeImage();
+    if(viewing){
+      if(id==='defaultZoom')resetViewZoom();
+      sizeImage();
+    }
   };
 }
 $('options').onclick=()=>{$('cacheLimit').disabled=true;$('applyLimit').disabled=true;$('prefs').showModal();void dbSummary().catch(failure).finally(()=>{$('cacheLimit').disabled=false;$('applyLimit').disabled=!!job;});};

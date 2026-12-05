@@ -257,7 +257,7 @@ function showColor(row,version){
     colorMemo.set(key,name);$('icc').textContent=tr(name);
   },100);
 }
-function choose(index,{reveal:scroll=false,keepPicked=false}={}){
+function choose(index,{reveal:scroll=false,keepPicked=false,viewStep=0}={}){
   if(!data)return;
   if(index>=0)clearEntrySelection();
   if(index<0 || index>=data.files.length)index=-1;
@@ -301,7 +301,7 @@ function choose(index,{reveal:scroll=false,keepPicked=false}={}){
     worker.onmessage=e=>done(e.data);worker.onerror=()=>done({error:tr('生成情報を読み込めませんでした')});
     worker.postMessage({url:imgURL(index),name:data.files[index],raw:data.visible[index].ext==='raw'});
   },viewing?8:35);
-  if(viewing){loadLarge();drawFilmstrip();}
+  if(viewing){loadLarge(viewStep);drawFilmstrip();}
   updateStatus();
 }
 function setModeChrome(){
@@ -326,7 +326,8 @@ function reflectFullscreen(value){full=value;cursorMovement();document.body.clas
 function setFullscreen(value){if(!viewing)return;reflectFullscreen(value);void api.fullscreen(value).catch(failure);}
 function step(n){
   if(selected<0)return;
-  const i=Math.max(0,Math.min(data.files.length-1,selected+n));if(i!==selected)choose(i,{reveal:true});
+  const i=viewing&&options.wrapImages?wrapImageIndex(selected+n):Math.max(0,Math.min(data.files.length-1,selected+n));
+  if(i!==selected)choose(i,{reveal:true,viewStep:Math.sign(n)});
 }
 function addRow(parent,item,tree=false,depth=0,gen=sideVersion){
   const row=document.createElement('div');row.className='sideRow';row.style.paddingLeft=Math.min(60,depth*12)+'px';
