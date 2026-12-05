@@ -1,0 +1,23 @@
+[package]
+name = "ez-prompt-browser-rust"
+version = "1.0.0"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+serde_json = "1"
+png = "0.17"
+flate2 = "1"
+sha2 = "0.10"
+base64 = "0.22"
+tao = "0.38"
+wry = "0.58"
+windows = { version = "0.62", features = ["Win32_UI_Controls_Dialogs", "Win32_System_DataExchange", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[[bin]]
+name = "ez-prompt-browser-rust"
+path = "src/main.rs"
