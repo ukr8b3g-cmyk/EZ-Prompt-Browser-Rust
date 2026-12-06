@@ -1,4 +1,4 @@
-[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.2/EZ-Prompt-Browser-Rust-1.0.2-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.2/EZ-Prompt-Browser-Rust-1.0.2-Windows-x64.zip) · [MIT License](LICENSE)
+[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.3/EZ-Prompt-Browser-Rust-1.0.3-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.3/EZ-Prompt-Browser-Rust-1.0.3-Windows-x64.zip) · [MIT License](LICENSE)
 
 ![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
 
@@ -76,7 +76,7 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 
 ### インストールと基本操作
 
-1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.2/EZ-Prompt-Browser-Rust-1.0.2-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.2/EZ-Prompt-Browser-Rust-1.0.2-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
+1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.3/EZ-Prompt-Browser-Rust-1.0.3-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.3/EZ-Prompt-Browser-Rust-1.0.3-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
 2. 初回は英語で **Folder tree** が開きます。ツリーからフォルダーを選ぶか、アドレス欄にパスを入力します。
 3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替え、ホイールで画像を送り、EnterでManageの選択位置に戻れます。
 
