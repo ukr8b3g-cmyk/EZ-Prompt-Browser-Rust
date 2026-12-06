@@ -767,6 +767,64 @@ fn clipboard_files() -> Out<(&'static str, Vec<PathBuf>)> {
     Ok((mode, paths))
 }
 
+pub fn save_browser_drop(b: &Browse, args: &[Value], images: Vec<(String, Vec<u8>)>) -> Out<Value> {
+    if args.first().is_none_or(Value::is_null) {
+        return Ok(Value::Null);
+    }
+    let id = string(args, 0)?;
+    let mut dest = directory(b, id)?;
+    if let Some(child) = args.get(1).and_then(Value::as_str).map(Path::new) {
+        if !b.entry(id, child) || !child.is_dir() {
+            return Err("Destination changed".into());
+        }
+        dest = child;
+    }
+    let mut saved = Vec::new();
+    let mut problem = String::new();
+    for (name, bytes) in images {
+        let ext = match bytes.as_slice() {
+            [137, b'P', b'N', b'G', 13, 10, 26, 10, ..] => "png",
+            [255, 216, 255, ..] => "jpg",
+            [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => "gif",
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+            [b'B', b'M', ..] if bytes.len() >= 54 => "bmp",
+            [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', b'f' | b's', ..] => "avif",
+            _ => continue,
+        };
+        let stem = Path::new(&name).file_stem().and_then(OsStr::to_str).unwrap_or("");
+        let keep_extension = Path::new(&name).extension().and_then(OsStr::to_str).is_some_and(
+            |s| s.eq_ignore_ascii_case(ext) || (ext == "jpg" && s.eq_ignore_ascii_case("jpeg"))
+        );
+        let leaf = if keep_extension { name.clone() } else { format!("{stem}.{ext}") };
+        let leaf = if valid_leaf(&leaf) && !stem.is_empty() && leaf.encode_utf16().count() <= 230 {
+            leaf
+        } else { format!("image.{ext}") };
+        let requested = dest.join(leaf);
+        let temp = dest.join(format!(".ez-drop-{}.tmp",uid()));
+        let result = (|| -> Out<PathBuf> {
+            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(error)?;
+            file.write_all(&bytes).map_err(error)?;
+            drop(file);
+            let target = free_name(&requested,false,&HashSet::new());
+            mv(&temp,&target,false)?;
+            Ok(target)
+        })();
+        match result {
+            Ok(path) => saved.push(path),
+            Err(err) => {
+                let _ = fs::remove_file(&temp);
+                problem = err;
+                break;
+            }
+        }
+    }
+    if saved.is_empty() && problem.is_empty() {
+        return Err(localized("The browser did not provide supported image data.",
+            "ブラウザーから対応する画像データを受け取れませんでした。").into());
+    }
+    Ok(json!({"saved":saved,"error":problem}))
+}
+
 fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     let id = string(args, 0)?;
     let dir = directory(b, id)?;

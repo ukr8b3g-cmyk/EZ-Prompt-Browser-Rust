@@ -1,8 +1,8 @@
 mod menu;
 mod instance;
 mod tray;
+mod drop_target;
 use serde_json::{json, Value};
-use std::cell::Cell;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::{
     env,
@@ -29,7 +29,7 @@ use windows::{
 };
 use wry::{
     http::{Response, Uri},
-    DragDropEvent, NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows,
+    NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows,
 };
 
 const URL: &str = "https://ezapp.local/index.html";
@@ -48,6 +48,7 @@ enum Action {
     Drag(u64, Vec<PathBuf>),
     Fullscreen(u64, bool),
     Drop(Vec<PathBuf>, (i32, i32), bool, bool),
+    BrowserDrop(Vec<(String, Vec<u8>)>, (i32, i32)),
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -67,15 +68,6 @@ fn workers(count: usize) -> mpsc::Sender<Job> {
         });
     }
     tx
-}
-
-#[link(name = "user32")]
-extern "system" {
-    fn GetAsyncKeyState(key: i32) -> i16;
-}
-
-fn drag_modifiers() -> (bool, bool) {
-    unsafe { (GetAsyncKeyState(0x11) < 0, GetAsyncKeyState(0x10) < 0) }
 }
 
 fn choose_download(owner: isize, uri: String, path: &mut PathBuf) -> bool {
@@ -175,7 +167,8 @@ pub fn run() -> Result<(), String> {
     if !args.is_empty() {
         builder = builder.with_additional_browser_args(args.join(" "));
     }
-    let last_drag_modifiers = Cell::new((false, false));
+    let browser_drop = Arc::new(Mutex::new(None));
+    let incoming_drop = Arc::clone(&browser_drop);
     let web = builder
         .with_https_scheme(true)
         .with_initialization_script(include_str!("bridge.js"))
@@ -244,6 +237,7 @@ pub fn run() -> Result<(), String> {
                 return;
             }
             let proxy = proxy.clone();
+            let incoming_drop = Arc::clone(&incoming_drop);
             let name = name.to_owned();
             let args = args.clone();
             let queue = match name.as_str() {
@@ -251,6 +245,22 @@ pub fn run() -> Result<(), String> {
                 _ => &ipc,
             };
             let _ = queue.send(Box::new(move || {
+                if name == "saveBrowserDrop" {
+                    let images = incoming_drop.lock().ok().and_then(|mut pending| {
+                        if pending.as_ref().is_some_and(|(token, _)| args.first().and_then(Value::as_u64) == Some(*token)) {
+                            pending.take()
+                        } else { None }
+                    });
+                    let result = match images {
+                        Some((token, images)) if args.first().and_then(Value::as_u64) == Some(token) => {
+                            crate::state().lock().map_err(|_| "Folder unavailable".to_owned())
+                                .and_then(|browse| crate::ops::save_browser_drop(&browse, &args[1..], images))
+                        }
+                        _ => Err("The browser drop expired".into()),
+                    };
+                    let _ = proxy.send_event(Action::Reply(id, result));
+                    return;
+                }
                 if name == "dragFiles" {
                     let paths = crate::state().lock()
                         .map_err(|_| "Folder unavailable".to_owned())
@@ -269,37 +279,12 @@ pub fn run() -> Result<(), String> {
                 let _ = proxy.send_event(Action::Reply(id, result));
             }));
         })
-        .with_drag_drop_handler(move |e| match e {
-            DragDropEvent::Drop { paths, position } if !paths.is_empty() => {
-                let live = drag_modifiers();
-                let previous = last_drag_modifiers.replace((false, false));
-                // OLE can deliver the drop after the source releases its modifier key.
-                let (ctrl, shift) = if live.0 || live.1 { live } else { previous };
-                let _ = drop_proxy.send_event(Action::Drop(
-                    paths,
-                    position,
-                    ctrl,
-                    shift,
-                ));
-                true
-            }
-            DragDropEvent::Enter { paths, .. } => {
-                last_drag_modifiers.set(drag_modifiers());
-                !paths.is_empty()
-            }
-            DragDropEvent::Over { .. } => {
-                last_drag_modifiers.set(drag_modifiers());
-                true
-            }
-            DragDropEvent::Leave => {
-                last_drag_modifiers.set((false, false));
-                false
-            }
-            _ => false,
-        })
         .with_url("ezapp://local/index.html")
         .build(&win)
         .map_err(|e| e.to_string())?;
+    let mut drop_target = Some(drop_target::Registration::new(HWND(owner as *mut _), drop_proxy)
+        .map_err(|e| e.to_string())?);
+    let mut drop_token = 0u64;
     events.run(move|event,target,flow|{
         *flow=ControlFlow::Wait;
         match event {
@@ -335,7 +320,7 @@ pub fn run() -> Result<(), String> {
                 if let Some(t)=&mut tray{t.sync();}
                 win.set_always_on_top(crate::preferences()["alwaysOnTop"]==true);
             }
-            Event::LoopDestroyed=>{quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
+            Event::LoopDestroyed=>{drop_target.take();quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
             Event::UserEvent(Action::Reply(id,res))=>{
                 let ok=res.is_ok();
                 let value=res.unwrap_or_else(Value::String);
@@ -368,6 +353,12 @@ pub fn run() -> Result<(), String> {
                     Object.defineProperty(e,'dataTransfer',{{value:{{files:{names}.map(path=>({{path}}))}}}});
                     target.dispatchEvent(e);
                 }})()"#));
+            }
+            Event::UserEvent(Action::BrowserDrop(images,(x,y)))=>{
+                drop_token += 1;
+                if let Ok(mut pending) = browser_drop.lock(){*pending=Some((drop_token,images));}
+                let payload=json!({"token":drop_token,"x":x,"y":y});
+                let _=web.evaluate_script(&format!("window.__ezEvent('browserDrop',{payload})"));
             }
             _=>{}
         }

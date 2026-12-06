@@ -492,6 +492,18 @@ document.addEventListener('drop',async e=>{
     }else await openPath(paths[0]);
   }catch(err){failure(err);}
 });
+api.onBrowserDrop(async ({token,x,y})=>{
+  const target=document.elementFromPoint(x/devicePixelRatio,y/devicePixelRatio);
+  const id=!viewing&&data&&!data.archive&&target?.closest('#listing')?data.sourceId:null;
+  const child=target?.closest('.fileEntry')?.entry;
+  try{
+    const result=await api.saveBrowserDrop(token,id,child?.directory?child.path:null);
+    if(!result)return;
+    if(result.saved.length&&data?.sourceId===id)await refreshFolder();
+    if(result.error)throw Error(result.error);
+    msg(String(result.saved.length)+loc(' image(s) saved',' 枚の画像を保存しました'));
+  }catch(err){failure(err);}
+});
 api.onFullscreen(reflectFullscreen);
 async function start(){
   await setupOrganize();await setupDisplay();await setupCommands();
