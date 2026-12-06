@@ -11,13 +11,26 @@ Object.assign(commandNames,{
   about:['About EZ Prompt Browser Rust','EZ Prompt Browser Rustについて'],
   openAssociated:['Open with the Windows default app','Windowsの既定のアプリで開く'],
   editFavorite:['Rename favorite…','お気に入りの名前を変更…'],
-  removeFavorite:['Remove from Favorites','お気に入りから外す']
+  removeFavorite:['Remove from Favorites','お気に入りから外す'],
+  nextImage:['Next image','次の画像'],
+  previousImage:['Previous image','前の画像'],
+  firstImage:['First image','最初の画像'],
+  lastImage:['Last image','最後の画像']
 });
 for(let n=0;n<=5;n++)defaultBindings['rating'+n]='Ctrl+'+n;
-const bindings=Object.assign({},defaultBindings,saved('commandKeys',{}));
+const viewImageBindings={nextImage:'PageDown',previousImage:'PageUp',firstImage:'Home',lastImage:'End'};
+const viewZoomBindings={in:'Num +',out:'Num -',actual:'Num /',fit:'Num *'};
+const addedBindings={...viewImageBindings,...viewZoomBindings,compare:'Ctrl+Alt+R',editor:'Ctrl+Alt+X',help:'F1'};
+Object.assign(defaultBindings,addedBindings);
+const savedBindings=saved('commandKeys',{});
+const bindings=Object.assign({},defaultBindings,savedBindings);
+for(const [id,key] of Object.entries(addedBindings)){
+ if(!Object.hasOwn(savedBindings,id)&&Object.values(savedBindings).includes(key))bindings[id]='';
+}
 function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);if(id.startsWith('color:'))return labelNames[id.slice(6)]||loc('Clear','解除');return commandNames[id]?loc(...commandNames[id]):id;}
 function commandRows(){return viewing?[data?.visible[selected]].filter(Boolean):selectedRows();}
 function available(id){
+ if(Object.hasOwn(viewImageBindings,id))return viewing&&selected>=0;
  if(['open','folder','settings','configureEditor','film','help','about'].includes(id))return true;
  if(id==='openAssociated')return Boolean(entrySelection&&!entrySelection.directory&&!isBrowserArchive(entrySelection.name)&&selectedIds().length===1);
  if(id==='editor')return !data?.archive&&!entrySelection&&commandRows().length===1&&selectedIds().length===1;
@@ -133,6 +146,12 @@ async function runCommand(id){
  const pasteTarget=id.startsWith('paste-into:')?id.slice(11):null;
  if(pasteTarget)id='paste';
  if(!available(id))return;
+ if(id==='nextImage'||id==='previousImage')return step(id==='nextImage'?1:-1);
+ if(id==='firstImage'||id==='lastImage'){
+   const index=id==='firstImage'?0:data.files.length-1;
+   if(index!==selected)choose(index,{reveal:true,viewStep:Math.sign(index-selected)});
+   return;
+ }
  if(entrySelection&&['explore','filename','rename','openAssociated'].includes(id)){
    const f=entrySelection;
    if(id==='rename'){await editEntryName(f);return;}
@@ -196,7 +215,7 @@ async function selectionMenu(event,folder=null){
 const menuGroups={
  file:['open','folder','newFolder','explore',null,'zip','zipFolder',null,'print','send'],
  edit:['cut','copyFiles','paste',null,'rename','delete','permanent','filename','copy','move',null,'all','imagesOnly','invert',null,'check','rating','color'],
- view:['compare','zoom','film','slides'],
+ view:['nextImage','previousImage','firstImage','lastImage',null,'compare','zoom','film','slides'],
  tools:['externalEditors',null,'settings'],
  help:['help','about']
 };
@@ -378,7 +397,8 @@ function drawFolderEntries(){
  }
 }
 function eventBinding(e){
- return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.key.length===1?e.key.toUpperCase():e.key].filter(Boolean).join('+');
+ const keypad={NumpadAdd:'Num +',NumpadSubtract:'Num -',NumpadDivide:'Num /',NumpadMultiply:'Num *'}[e.code];
+ return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',keypad||(e.key.length===1?e.key.toUpperCase():e.key)].filter(Boolean).join('+');
 }
 async function setupCommands(){
  installMarquee();
@@ -391,7 +411,10 @@ async function setupCommands(){
  document.addEventListener('keydown',e=>{
   if(e.isComposing||e.metaKey||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
   const key=eventBinding(e),id=Object.keys(bindings).find(k=>bindings[k]===key);if(!id)return;
-  e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){
+  const imageNavigation=Object.hasOwn(viewImageBindings,id);
+  const viewShortcut=imageNavigation||Object.hasOwn(viewZoomBindings,id);
+  if(viewShortcut&&(!available(id)||e.target.closest('#properties')))return;
+  e.preventDefault();e.stopImmediatePropagation();if(!e.repeat||imageNavigation){
    const side=e.target.closest('.sideLink[data-path]');
    if(side&&itemActions.includes(id))void sidebarCommand(side.dataset.path,id).catch(failure);
    else void runCommand(id);
@@ -432,7 +455,7 @@ async function setupCommands(){
  for(const id of Object.keys(defaultBindings))actions.add(new Option(id.startsWith('rating')?actionLabel('rating')+' '+id.slice(-1):actionLabel(id),id));
  key.readOnly=true;key.value=bindings[actions.value];actions.onchange=()=>key.value=bindings[actions.value];
  key.onkeydown=e=>{if(['Tab','Escape','Control','Shift','Alt','Meta'].includes(e.key))return;e.preventDefault();e.stopPropagation();const value=eventBinding(e);
- if(Object.entries(bindings).some(([id,v])=>id!==actions.value&&v===value)||['Enter','F11','F5','Ctrl+F','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace',' ','Home','End'].includes(value)){keyStatus.textContent=loc('This shortcut is already assigned.','このキーは使用中です。');return;}keyStatus.textContent='';
+ if(Object.entries(bindings).some(([id,v])=>id!==actions.value&&v===value)||['Enter','F11','F5','Ctrl+F','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace',' '].includes(value)){keyStatus.textContent=loc('This shortcut is already assigned.','このキーは使用中です。');return;}keyStatus.textContent='';
  bindings[actions.value]=value;put('commandKeys',bindings);key.value=value;};keys.append(actions,key);
  const keyStatus=document.createElement('small');keys.append(keyStatus);
  keys.append(button(loc('Reset selected shortcut','選択中のキーを戻す'),()=>{const id=actions.value,defaultKey=defaultBindings[id];for(const other of Object.keys(bindings))if(other!==id&&bindings[other]===defaultKey)bindings[other]=bindings[id];bindings[id]=defaultKey;put('commandKeys',bindings);actions.onchange();keyStatus.textContent='';}));
