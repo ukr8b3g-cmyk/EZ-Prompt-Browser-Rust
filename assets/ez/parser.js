@@ -188,7 +188,8 @@
     function findExifTiffStart(bytes) {
       const header = "Exif\0\0";
       for (let i = 0; i + header.length + 8 < bytes.length; i++) {
-        if (ascii(bytes, i, header.length) === header) return i + header.length;
+        if (bytes[i] === 0x45 && bytes[i + 1] === 0x78 && bytes[i + 2] === 0x69 &&
+            bytes[i + 3] === 0x66 && bytes[i + 4] === 0 && bytes[i + 5] === 0) return i + header.length;
       }
       if (ascii(bytes, 0, 2) === "II" || ascii(bytes, 0, 2) === "MM") return 0;
       return -1;

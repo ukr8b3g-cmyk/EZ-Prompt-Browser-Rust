@@ -226,4 +226,4 @@ for(const [id,value] of Object.entries(options)){
 $('options').onclick=()=>{$('cacheLimit').disabled=true;$('applyLimit').disabled=true;$('prefs').showModal();void dbSummary().catch(failure).finally(()=>{$('cacheLimit').disabled=false;$('applyLimit').disabled=!!job;});};
 for(const [pick,id] of [['pickHome','homeDir'],['pickModels','modelDir']])$(pick).onclick=async()=>{const path=await api.pick();if(path){$(id).value=path;$(id).onchange();}};
 start().catch(failure);
-setInterval(pollFolderChanges,750);
+setInterval(pollFolderChanges,250);
