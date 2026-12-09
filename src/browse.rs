@@ -16,12 +16,48 @@ const RAW: &[&str] = &[
 #[derive(Default)]
 struct Listing {
     archive: Option<Archive>,
+    watch: Option<FolderWatch>,
     id: String,
     path: PathBuf,
     images: Vec<String>,
     rows: Vec<Value>,
     folders: Vec<Value>,
     other: Vec<Value>,
+}
+
+impl Listing {
+    fn response(&self, focus: &str) -> Value {
+        let root = &self.path;
+        let ancestors: Vec<_> = root.ancestors().collect::<Vec<_>>().into_iter().rev().collect();
+        json!({"id":self.id,"dir":root,"parent":root.parent().unwrap_or(root),"ancestors":ancestors,"files":self.images,"rows":self.rows,"dirs":self.folders,"other":self.other,"focus":focus,"archive":self.archive.is_some()})
+    }
+}
+
+struct FolderWatch(isize);
+
+impl FolderWatch {
+    fn new(path: &Path, recursive: bool) -> Option<Self> {
+        const FILE_NAME: u32 = 1;
+        const DIR_NAME: u32 = 2;
+        const SIZE: u32 = 8;
+        const LAST_WRITE: u32 = 16;
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let handle = unsafe {
+            FindFirstChangeNotificationW(path.as_ptr(), recursive.into(), FILE_NAME | DIR_NAME | SIZE | LAST_WRITE)
+        };
+        (handle != -1).then(|| FolderWatch(handle))
+    }
+
+    fn changed(&self) -> bool {
+        // WAIT_OBJECT_0 means Windows signaled the directory change handle.
+        unsafe { WaitForSingleObject(self.0, 0) == 0 }
+    }
+}
+
+impl Drop for FolderWatch {
+    fn drop(&mut self) {
+        unsafe { FindCloseChangeNotification(self.0) };
+    }
 }
 
 pub struct Browse {
@@ -113,10 +149,11 @@ impl Browse {
             .to_ascii_lowercase();
         self.formats.contains(format_group(&e))
     }
-    fn scan(&mut self, root: &Path, recursive: bool) -> Result<Listing, String> {
+    fn scan(&mut self, root: &Path, recursive: bool, watch: Option<FolderWatch>) -> Result<Listing, String> {
         let mut listing = Listing {
             id: self.id(),
             path: root.into(),
+            watch,
             ..Default::default()
         };
         let mut pending = vec![root.to_owned()];
@@ -200,6 +237,9 @@ fn absolute(value: Option<&Value>) -> Result<PathBuf, String> {
 #[link(name = "kernel32")]
 extern "system" {
     fn GetLogicalDrives() -> u32;
+    fn FindFirstChangeNotificationW(path: *const u16, subtree: i32, filter: u32) -> isize;
+    fn WaitForSingleObject(handle: isize, milliseconds: u32) -> u32;
+    fn FindCloseChangeNotification(handle: isize) -> i32;
 }
 
 #[repr(C)]
@@ -331,6 +371,7 @@ pub fn call(name: &str, args: &[Value], state: &mut Browse) -> Option<Result<Val
         "startup"
             | "launchFile"
             | "open"
+            | "refreshChanged"
             | "children"
             | "treeRoots"
             | "stat"
@@ -381,16 +422,39 @@ pub fn call(name: &str, args: &[Value], state: &mut Browse) -> Option<Result<Val
                 let l = if is_archive {
                     list_archive(state, root, &meta)?
                 } else {
-                    state.scan(root, args.get(1) == Some(&Value::Bool(true)))?
+                    let recursive = args.get(1).and_then(Value::as_bool).unwrap_or(false);
+                    state.scan(root, recursive, FolderWatch::new(root, recursive))?
                 };
-                let ancestors: Vec<_> = root
-                    .ancestors()
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect();
-                let output = json!({"id":l.id,"dir":root,"parent":root.parent().unwrap_or(root),"ancestors":ancestors,"files":l.images,"rows":l.rows,"dirs":l.folders,"other":l.other,"focus":focus,"archive":is_archive});
+                let output = l.response(&focus);
                 state.active = Some(l);
+                state.covers.clear();
+                Ok(output)
+            }
+            "refreshChanged" => {
+                let Some(active) = state.active.as_ref().filter(|l| l.id == id) else {
+                    return Ok(Value::Null);
+                };
+                if !active.watch.as_ref().is_some_and(FolderWatch::changed) {
+                    return Ok(Value::Null);
+                }
+                let root = active.path.clone();
+                let recursive = args.get(1).and_then(Value::as_bool).unwrap_or(false);
+                // Arm the replacement watch before enumerating, so changes during the scan are retained.
+                let result = state.scan(&root, recursive, FolderWatch::new(&root, recursive));
+                let active = state.active.as_mut().unwrap();
+                let mut next = match result {
+                    Ok(next) => next,
+                    Err(e) => {
+                        active.watch = None;
+                        return Err(e);
+                    }
+                };
+                if active.rows == next.rows && active.folders == next.folders && active.other == next.other {
+                    active.watch = next.watch.take();
+                    return Ok(Value::Null);
+                }
+                let output = next.response("");
+                state.active = Some(next);
                 state.covers.clear();
                 Ok(output)
             }
@@ -483,7 +547,7 @@ pub fn call(name: &str, args: &[Value], state: &mut Browse) -> Option<Result<Val
                 } else {
                     current.to_owned()
                 };
-                let l = state.scan(&dir, args.get(2) == Some(&Value::Bool(true)))?;
+                let l = state.scan(&dir, args.get(2) == Some(&Value::Bool(true)), None)?;
                 let out = json!({"id":l.id,"dir":l.path,"rows":l.rows});
                 state.rebuild = Some(l);
                 Ok(out)

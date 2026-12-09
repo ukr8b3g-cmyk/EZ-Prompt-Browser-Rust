@@ -2,6 +2,7 @@ mod menu;
 mod instance;
 mod tray;
 mod drop_target;
+mod placement;
 use serde_json::{json, Value};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::{
@@ -15,7 +16,7 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
-    window::{Fullscreen, WindowBuilder},
+    window::{Fullscreen, Window, WindowBuilder},
 };
 use windows::{
     core::{PCWSTR, PWSTR},
@@ -105,6 +106,15 @@ fn choose_download(owner: isize, uri: String, path: &mut PathBuf) -> bool {
     true
 }
 
+fn show_main(window: &Window, start_maximized: &mut bool) {
+    window.set_visible(true);
+    window.set_minimized(false);
+    if std::mem::take(start_maximized) {
+        window.set_maximized(true);
+    }
+    window.set_focus();
+}
+
 pub fn run() -> Result<(), String> {
     let profile = match env::var_os("EZ_RUST_PROFILE") {
         Some(p) => PathBuf::from(p),
@@ -118,17 +128,21 @@ pub fn run() -> Result<(), String> {
     let Some(mut owner_lock) = instance::Instance::claim(&profile, launch_path.as_deref())? else {
         return Ok(());
     };
+    let placement_path = profile.join("window-placement.json");
     let mut context = WebContext::new(Some(profile));
     let events = EventLoopBuilder::<Action>::with_user_event().build();
     let win = WindowBuilder::new()
         .with_title("EZ Prompt Browser Rust")
         .with_inner_size(LogicalSize::new(1340, 890))
         .with_min_inner_size(LogicalSize::new(800, 480))
+        .with_visible(false)
         .build(&events)
         .map_err(|e| e.to_string())?;
     let proxy = events.create_proxy();
     let drop_proxy = events.create_proxy();
     let owner = win.hwnd();
+    let hwnd = HWND(owner as *mut _);
+    let mut start_maximized = placement::restore(&placement_path, hwnd);
     owner_lock.attach(owner, events.create_proxy())?;
     let mut owner_lock = Some(owner_lock);
     let mut renderer_ready = false;
@@ -140,14 +154,8 @@ pub fn run() -> Result<(), String> {
     }
     let prefs = crate::preferences();
     win.set_always_on_top(prefs["alwaysOnTop"] == true);
-    if tray.as_ref().is_some_and(|t| t.visible)
-        && prefs["trayStart"] == true
-        && !env::args_os()
-            .skip(1)
-            .any(|arg| PathBuf::from(arg).is_absolute())
-    {
-        win.set_visible(false);
-    }
+    let start_hidden = tray.as_ref().is_some_and(|t| t.visible)
+        && prefs["trayStart"] == true && launch_path.is_none();
     let quick_proxy = events.create_proxy();
     crate::quick::install(Box::new(move |path| {
         let _ = quick_proxy.send_event(Action::Quick(path));
@@ -285,16 +293,22 @@ pub fn run() -> Result<(), String> {
     let mut drop_target = Some(drop_target::Registration::new(HWND(owner as *mut _), drop_proxy)
         .map_err(|e| e.to_string())?);
     let mut drop_token = 0u64;
+    if !start_hidden {
+        show_main(&win, &mut start_maximized);
+    }
     events.run(move|event,target,flow|{
         *flow=ControlFlow::Wait;
         match event {
             Event::WindowEvent{window_id,event:WindowEvent::CloseRequested,..}=>{
                 if window_id!=win.id(){quick_window.take();}
-                else if tray.as_ref().is_some_and(|t|t.visible){win.set_visible(false);}
-                else{*flow=ControlFlow::Exit;}
+                else {
+                    if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
+                    if tray.as_ref().is_some_and(|t|t.visible){win.set_visible(false);}
+                    else{*flow=ControlFlow::Exit;}
+                }
             }
             Event::UserEvent(Action::Second(path))=>{
-                win.set_visible(true);win.set_minimized(false);win.set_focus();
+                show_main(&win,&mut start_maximized);
                 if let Some(path)=path{
                     if renderer_ready{
                         let _=web.evaluate_script(&format!("window.__ezEvent('openImage',{})",json!(path)));
@@ -311,10 +325,13 @@ pub fn run() -> Result<(), String> {
                 quick_window.take();
                 if let Some(file)=file{quick_window=crate::quick::open(target,&mut context,&file).ok();}
             }
-            Event::UserEvent(Action::TrayOpen)=>{win.set_visible(true);win.set_minimized(false);win.set_focus();}
-            Event::UserEvent(Action::TrayQuit)=>*flow=ControlFlow::Exit,
+            Event::UserEvent(Action::TrayOpen)=>show_main(&win,&mut start_maximized),
+            Event::UserEvent(Action::TrayQuit)=>{
+                if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
+                *flow=ControlFlow::Exit;
+            }
             Event::UserEvent(Action::TrayReset)=>{
-                if let Some(t)=&mut tray{t.visible=false;t.sync();if !t.visible{win.set_visible(true);}}
+                if let Some(t)=&mut tray{t.visible=false;t.sync();if !t.visible{show_main(&win,&mut start_maximized);}}
             }
             Event::UserEvent(Action::PreferencesChanged)=>{
                 if let Some(t)=&mut tray{t.sync();}
@@ -340,6 +357,7 @@ pub fn run() -> Result<(), String> {
                 let _=web.evaluate_script(&format!("window.__ezReply({id},{ok},{value})"));
             }
             Event::UserEvent(Action::Fullscreen(id,on))=>{
+                if on && win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
                 win.set_fullscreen(on.then(||Fullscreen::Borderless(win.current_monitor())));
                 let _=web.evaluate_script(&format!("window.__ezEvent('fullscreenChanged',{on});window.__ezReply({id},true,null)"));
             }

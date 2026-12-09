@@ -12,6 +12,7 @@ const workers=[new Worker('thumb.js'),new Worker('thumb.js')].map(worker=>({work
 const tiles=new Map(), thumbs=new Map(), stats=new Map(), requests=new Set();
 let imported=[], extras=saved('favorites',[]), tabs=saved('tabs',[]), sideTab=saved('treeFirst',true)?'tree':'fav',sideVersion=0;
 let home='', data=null,selected=-1,history=[],cursor=-1,opening=0;
+let openingFolder=false;
 let cols=1,colWidth=150,rowHeight=164,drawScheduled=false,focusBeforeView=null,viewing=false,full=false;
 let metadataWorker=null,metaTimer,selectionVersion=0,largeVersion=0,metaCache=new Map(),bboxCopies=[];
 let scale=Math.min(280,Math.max(80,Number(saved('thumbnailSize',150))||150));
@@ -32,9 +33,12 @@ function snapshot(){
 async function openPath(path,{at=null,restore=null,refresh=false}={}){
   if(!path)return;
   const gen=++opening;
-  const old=data?snapshot():null;
+  openingFolder=true;
   msg(tr('フォルダーを読み込み中…'));
   try{
+    if(folderRefresh)await folderRefresh;
+    if(gen!==opening)return;
+    const old=data?snapshot():null;
     const targetCriteria=restore?.criteria || (old && comparePath(old.dir,path)?old.criteria:null);
     const recursive=targetCriteria?.recursive??$('recursive').checked;
     const next=await api.open(path,recursive,refresh);
@@ -66,6 +70,7 @@ async function openPath(path,{at=null,restore=null,refresh=false}={}){
     updateStatus();void renderSide(true);
     if(next.focus||restore?.name)reveal(selected);$('listing').focus({preventScroll:true});
   }catch(e){if(gen===opening){if(data)$('address').value=data.dir;failure(e);}}
+  finally{if(gen===opening)openingFolder=false;}
 }
 function historyMove(delta){
   const i=cursor+delta;
@@ -311,6 +316,7 @@ function setModeChrome(){
   $('size').disabled=viewing;updateSizeButtons();
 }
 function enterView(){
+  if(folderRefresh){void folderRefresh.then(enterView);return;}
   if(viewing||selected<0)return;
   focusBeforeView={index:selected,top:$('listing').scrollTop};
   viewing=true;setModeChrome();loadLarge();drawFilmstrip();showBrowsePreview();$('stage').focus();

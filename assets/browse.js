@@ -94,6 +94,47 @@ function refreshFolder(){
   if(!data)return;
   childrenCache.clear();return openPath(data.dir,{restore:snapshot(),refresh:true});
 }
+let folderRefresh=null;
+function updateChangedCatalog(next){
+  const previous=data,list=$('listing'),top=list.scrollTop,propertyTop=$('properties').scrollTop;
+  const picked=batchScope===data.id?Array.from(batchIndices,i=>data.files[i]):[];
+  const entries=batchScope===data.id?[...batchEntries]:[];
+  const anchor=typeof batchAnchor==='number'?data.files[batchAnchor]:batchAnchor;
+  const primary=entrySelection?.path??data.files[selected];
+  const treeChanged=JSON.stringify(next.dirs)!==JSON.stringify(data.dirs);
+  next.reviews=data.reviews;
+  prepareCatalog(next,criteria(),$('search').value);
+  const positions=new Map(data.files.map((name,i)=>[name,i]));
+  function relocate(cache){
+    const former=[...cache];cache.clear();
+    for(const [i,value] of former){
+      const row=previous.visible[i],target=positions.get(row.name),current=data.visible[target];
+      if(current&&current.bytes===row.bytes&&current.modified===row.modified&&!value.error)cache.set(target,value);
+      else if(value.src)URL.revokeObjectURL(value.src);
+    }
+  }
+  relocate(thumbs);relocate(metaCache);stats.clear();
+  tiles.clear();$('space').replaceChildren();
+  $('view').disabled=!data.files.length;
+  $('empty').textContent=data.files.length||$('folderEntries').childElementCount?'':tr('このフォルダーに表示できる画像はありません');
+  resetPicked();
+  const entryPaths=new Set(Array.from($('folderEntries').children,b=>b.dataset.path));
+  const pickedKey=key=>positions.get(key)??(entryPaths.has(key)?key:null);
+  for(const name of picked){const i=positions.get(name);if(i!==undefined)batchIndices.add(i);}
+  for(const path of entries)if(entryPaths.has(path))batchEntries.add(path);
+  batchAnchor=pickedKey(anchor);
+  if(!previous.files.length&&!primary&&data.files.length){batchAnchor=0;batchIndices.add(0);}
+  draw();list.scrollTop=top;draw();focusPicked(pickedKey(primary));$('properties').scrollTop=propertyTop;
+  if(treeChanged){childrenCache.clear();void renderSide();}
+}
+function pollFolderChanges(){
+  if(!data||data.archive||viewing||document.hidden||openingFolder||folderRefresh||maintenancePaused||itemDrag||
+     !$('contextMenu').hidden||document.querySelector('dialog[open], :popover-open, #listing input, .marquee:not([hidden])'))return;
+  folderRefresh=api.refreshChanged(data.sourceId,$('recursive').checked)
+    .then(next=>{if(next)updateChangedCatalog(next);})
+    .catch(err=>console.warn('Could not refresh the folder',err))
+    .finally(()=>{folderRefresh=null;});
+}
 function toggleMark(){
   editSelected('checked');
 }
@@ -185,3 +226,4 @@ for(const [id,value] of Object.entries(options)){
 $('options').onclick=()=>{$('cacheLimit').disabled=true;$('applyLimit').disabled=true;$('prefs').showModal();void dbSummary().catch(failure).finally(()=>{$('cacheLimit').disabled=false;$('applyLimit').disabled=!!job;});};
 for(const [pick,id] of [['pickHome','homeDir'],['pickModels','modelDir']])$(pick).onclick=async()=>{const path=await api.pick();if(path){$(id).value=path;$(id).onchange();}};
 start().catch(failure);
+setInterval(pollFolderChanges,750);
