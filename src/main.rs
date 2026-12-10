@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod browse;
 mod catalog;
+mod file_icon;
 mod host;
 mod media;
 mod models;
@@ -220,6 +221,9 @@ pub fn resource(input: &str) -> (u16, String, Vec<u8>) {
     let (path, query) = input.split_once('?').unwrap_or((input, ""));
     let key = path.trim_start_matches('/');
     let result = (|| -> Result<(String, Vec<u8>), String> {
+        if let Some(extension) = key.strip_prefix("file-icon/") {
+            return file_icon::png(extension).map(|bytes| ("image/png".into(), bytes));
+        }
         if let Some(rest) = key.strip_prefix("image/") {
             let (id, i) = rest.split_once('/').ok_or("Missing index")?;
             let f = state()

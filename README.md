@@ -1,4 +1,4 @@
-[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64.zip) · [MIT License](LICENSE)
+[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.7/EZ-Prompt-Browser-Rust-1.0.7-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.7/EZ-Prompt-Browser-Rust-1.0.7-Windows-x64.zip) · [MIT License](LICENSE)
 
 ![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
 
@@ -10,7 +10,7 @@ A simple, fast Windows image browser built with Rust and WebView2. Open local im
 
 1. Download and run **Windows Setup** to install for the current user and add a Start menu shortcut. For the ZIP edition, extract the full archive and run **EZ Prompt Browser Rust.exe** beside its `assets` folder.
 2. Open a folder in the **Folder tree**, or paste a path into the address bar. The first launch opens in English with **Folder tree** selected.
-3. Choose an image to read its metadata in **Properties**. Press Enter or double-click to open **View**. Scroll over the image to zoom, use Shift + mouse wheel or Page Up/Page Down to step through images, and press Enter to return to Manage.
+3. Choose an image to read its metadata in **Properties**. Press Enter or double-click to open **View**. Use the mouse wheel or Page Up/Page Down to step through images, Ctrl + mouse wheel to zoom, and Enter to return to Manage. In the comparison window, scroll over an image to zoom.
 
 The app requires 64-bit Windows 10 or 11 and the Microsoft Edge WebView2 Runtime. ZIP and RAR browsing and ZIP creation use an installed copy of 7-Zip. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) · [7-Zip](https://www.7-zip.org/)
 
@@ -76,9 +76,9 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 
 ### インストールと基本操作
 
-1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
+1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.7/EZ-Prompt-Browser-Rust-1.0.7-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.7/EZ-Prompt-Browser-Rust-1.0.7-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
 2. 初回は英語で **Folder tree** が開きます。ツリーからフォルダーを選ぶか、アドレス欄にパスを入力します。
-3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替えます。画像の上でホイールを回すと拡大・縮小でき、Shift＋ホイールまたはPage Up／Page Downで画像を送れます。EnterでManageに戻ります。
+3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替えます。ホイールまたはPage Up／Page Downで画像を送り、Ctrl＋ホイールで拡大・縮小できます。EnterでManageに戻ります。比較画面では画像の上でホイールを回すと拡大・縮小できます。
 
 言語は **Settings** の先頭で切り替えられます。Manageの「ツリーを先頭に表示」をオフにすると、お気に入りが初期表示になります。セットアップ版とZIP版は配布用のユーザープロファイル `%LOCALAPPDATA%\EZ Prompt Browser Rust Release` を共用します。
 

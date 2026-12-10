@@ -204,10 +204,14 @@ pub fn run() -> Result<(), String> {
                 } else {
                     (403, "text/plain".into(), Vec::new())
                 };
-                let response = Response::builder()
+                let mut response = Response::builder()
                     .status(status)
                     .header("Content-Type", mime)
-                    .header("X-Content-Type-Options", "nosniff")
+                    .header("X-Content-Type-Options", "nosniff");
+                if status == 200 && path.starts_with("/file-icon/") {
+                    response = response.header("Cache-Control", "private, max-age=300");
+                }
+                let response = response
                     .body(body)
                     .unwrap_or_else(|_| Response::new(Vec::new()));
                 responder.respond(response);

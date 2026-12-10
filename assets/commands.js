@@ -383,12 +383,24 @@ function drawFolderEntries(){
  if(data.archive)return;
  const c=criteria(),words=c.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const showOtherFiles=saved('showOtherFiles',false);
- const dirs=data.dirs||[],files=(data.other||[]).filter(f=>showOtherFiles||isBrowserArchive(f.name));
+ const dirs=data.dirs||[],files=showOtherFiles?(data.other||[]):[];
  const sorted=(arr)=>arr.slice().sort((a,b)=>collator.compare(a.name,b.name));
  for(const entry of [...sorted(dirs).map(r=>({...r,directory:true})),...sorted(files)]){
   if(!words.every(w=>entry.name.toLowerCase().includes(w))||(!entry.directory&&(c.format||c.marked||c.stars||c.label)))continue;
   const b=document.createElement('button');b.type='button';b.className='fileEntry';b.title=entry.path;b.dataset.path=entry.path;b.draggable=true;
-  const icon=document.createElement('span');icon.className=entry.directory?'folderFace':'fileFace';icon.textContent=entry.directory?'':isBrowserArchive(entry.name)?'▣':'▤';const label=document.createElement('span');label.textContent=entry.name;b.append(icon,label);
+  const icon=document.createElement('span');icon.className=entry.directory?'folderFace':'fileFace';
+  if(!entry.directory){
+   const dot=entry.name.lastIndexOf('.');
+   const ext=dot>0?entry.name.slice(dot+1).toLowerCase():'';
+   const key=Array.from(new TextEncoder().encode(ext),byte=>byte.toString(16).padStart(2,'0')).join('');
+   const image=document.createElement('img');
+   image.alt='';image.loading='lazy';image.draggable=false;
+   icon.setAttribute('aria-hidden','true');
+   image.onerror=()=>{icon.textContent='▤';};
+   icon.append(image);
+   image.src='file-icon/'+(key||'default');
+  }
+  const label=document.createElement('span');label.textContent=entry.name;b.append(icon,label);
   b.entry=entry;const select=e=>pickItem(entry.path,e);
   const open=()=>entry.directory||isBrowserArchive(entry.name)?openPath(entry.path):api.entryAction(data.sourceId,entry.path,'openAssociated').catch(failure);
   b.onclick=select;b.ondblclick=open;b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();void open();}};
@@ -423,7 +435,7 @@ async function setupCommands(){
  function section(en,ja){const f=document.createElement('fieldset'),h=document.createElement('legend');h.textContent=loc(en,ja);f.append(h);$('commandPrefs').append(f);return f;}
  function field(f,label,input){const l=document.createElement('label');if(input.type==='checkbox')l.append(input,document.createTextNode(' '+label));else l.append(document.createTextNode(label+' '),input);f.append(l);return input;}
  function select(f,label,choices,value,change){const s=document.createElement('select');for(const [v,t] of choices)s.add(new Option(t,v));s.value=value;s.onchange=()=>Promise.resolve(change(s.value)).catch(failure);return field(f,label,s);}
- function check(f,label,value,change){const i=document.createElement('input');i.type='checkbox';i.checked=value;i.onchange=()=>Promise.resolve(change(i.checked)).catch(failure);field(f,label,i);}
+ function check(f,label,value,change){const i=document.createElement('input');i.type='checkbox';i.checked=value;i.onchange=()=>Promise.resolve(change(i.checked)).catch(failure);return field(f,label,i);}
  const files=section('File operations','ファイル操作');
  check(files,loc('Use the Recycle Bin when deleting','削除時にごみ箱を使う'),prefs.deleteMode!=='permanent',v=>api.setSystemOption('deleteMode',v?'trash':'permanent'));
  check(files,loc('Confirm before deleting files','ファイルを削除する前に確認する'),prefs.confirmFileDelete!==false,v=>api.setSystemOption('confirmFileDelete',v));
@@ -439,7 +451,12 @@ async function setupCommands(){
  const editor=document.createElement('output');editor.id='externalEditor';files.append(pickEditor,editor);showExternalEditor();
  check($('resident').closest('fieldset'),loc('Start in notification area when resident mode is enabled','常駐が有効なときは通知領域で起動'),!!prefs.trayStart,v=>api.setSystemOption('trayStart',v));
  check($('resume').closest('fieldset'),loc('Show thumbnails on folders','フォルダーにサムネイルを表示'),saved('folderThumbnails',true),v=>{put('folderThumbnails',v);if(data){drawFolderEntries();draw();}});
- check($('resume').closest('fieldset'),loc('Show other files in Manage','Manageにその他のファイルを表示'),saved('showOtherFiles',false),v=>{put('showOtherFiles',v);applyList();});
+ const managePrefs=$('resume').closest('fieldset');
+ const showOtherFiles=check(managePrefs,loc('Show non-image files','画像以外のファイルを表示'),saved('showOtherFiles',false),v=>{
+  put('showOtherFiles',v);
+  if(viewing)drawFolderEntries();else applyList();
+ });
+ managePrefs.querySelector('legend').after(showOtherFiles.closest('label'));
  const plugins=section('Archive plug-ins (7-Zip)','書庫プラグイン（7-Zip）');
  for(const k of ['zip','rar'])check(plugins,k.toUpperCase(),prefs[k]!==false,v=>api.setSystemOption(k,v));
  const show=section('Slideshow','スライドショー');
@@ -462,10 +479,10 @@ async function setupCommands(){
  keys.append(button(loc('Reset shortcuts','キー設定を戻す'),()=>{Object.assign(bindings,defaultBindings);put('commandKeys',bindings);actions.onchange();keyStatus.textContent='';}));
  const container=$('commandPrefs');
  const sectionOf=id=>$(id).closest('fieldset');
- sectionOf('resume').append($('treeFirst').closest('label'));
+ managePrefs.append($('treeFirst').closest('label'));
  const tabHelp=document.createElement('small');
  tabHelp.textContent=loc('Drag tabs or favorites to reorder them. Right-click a favorite to rename or remove it.','タブやお気に入りはドラッグで並べ替えられます。お気に入りの名前変更と解除は右クリックから行えます。');
- sectionOf('resume').append(tabHelp);
+ managePrefs.append(tabHelp);
  const languagePrefs=sectionOf('uiLanguage');
  languagePrefs.querySelector('legend').remove();
  for(const id of ['defaultZoom','resizeMode','resetZoom','clickZoom','panSpeed','showZoomPixels'])viewPrefs.append($(id).closest('label'));
@@ -510,7 +527,7 @@ async function setupCommands(){
  const viewBehavior=section('View controls','Viewの動作');
  check(viewBehavior,loc('Always on top','常に最前面に表示'),!!prefs.alwaysOnTop,v=>api.setSystemOption('alwaysOnTop',v));
  for(const id of ['openViewFullscreen','hideCursor','wrapImages','instant','prefetch','retain'])viewBehavior.append($(id).closest('label'));
- const ordered=[languagePrefs,viewPrefs,viewBehavior,sectionOf('resume'),appearance,
+ const ordered=[languagePrefs,viewPrefs,viewBehavior,managePrefs,appearance,
    files,sectionOf('autoLookup'),sectionOf('minKB'),keys,show,sectionOf('shellSpace'),
    sectionOf('resident'),sectionOf('standardFormats'),plugins,sectionOf('rendererMode'),
    sectionOf('catalogDir'),sectionOf('cacheLimit')];
