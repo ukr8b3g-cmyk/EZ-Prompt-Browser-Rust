@@ -10,7 +10,7 @@ A simple, fast Windows image browser built with Rust and WebView2. Open local im
 
 1. Download and run **Windows Setup** to install for the current user and add a Start menu shortcut. For the ZIP edition, extract the full archive and run **EZ Prompt Browser Rust.exe** beside its `assets` folder.
 2. Open a folder in the **Folder tree**, or paste a path into the address bar. The first launch opens in English with **Folder tree** selected.
-3. Choose an image to read its metadata in **Properties**. Press Enter or double-click to open **View**. Use the mouse wheel to step through images and Enter to return to the selected image in Manage.
+3. Choose an image to read its metadata in **Properties**. Press Enter or double-click to open **View**. Scroll over the image to zoom, use Shift + mouse wheel or Page Up/Page Down to step through images, and press Enter to return to Manage.
 
 The app requires 64-bit Windows 10 or 11 and the Microsoft Edge WebView2 Runtime. ZIP and RAR browsing and ZIP creation use an installed copy of 7-Zip. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) · [7-Zip](https://www.7-zip.org/)
 
@@ -19,7 +19,7 @@ Language is the first option in **Settings**. Turn off **Show the folder tree fi
 ## What is included
 
 - **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, Quick Search with history, sorting, grouping, check marks, ratings, color labels, and side-by-side image viewing with independent rotation.
-- **View** — adjustable fit and zoom settings, mouse-wheel navigation with optional wraparound, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
+- **View** — adjustable fit and zoom settings, image navigation with optional wraparound, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
 - **Prompt Viewer** — positive and negative prompts, generation settings, model and LoRA names recorded in the image, and BBox previews where available. Format or edit the displayed prompt and copy it or save it as text. Model source lookup can contact Civitai and Hugging Face and can be disabled in Settings.
 - **Windows file operations** — copy, cut, paste, drag and drop with Explorer, rename, batch rename, recycle-bin settings, copy or move to a folder, and ZIP creation.
 - **Formats and catalog** — common still images, animated GIF/WebP, PSD and PSP previews, optional camera RAW previews, Exif and ICC display, catalog search, and thumbnail cache maintenance.
@@ -78,7 +78,7 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 
 1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.6/EZ-Prompt-Browser-Rust-1.0.6-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
 2. 初回は英語で **Folder tree** が開きます。ツリーからフォルダーを選ぶか、アドレス欄にパスを入力します。
-3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替え、ホイールで画像を送り、EnterでManageの選択位置に戻れます。
+3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替えます。画像の上でホイールを回すと拡大・縮小でき、Shift＋ホイールまたはPage Up／Page Downで画像を送れます。EnterでManageに戻ります。
 
 言語は **Settings** の先頭で切り替えられます。Manageの「ツリーを先頭に表示」をオフにすると、お気に入りが初期表示になります。セットアップ版とZIP版は配布用のユーザープロファイル `%LOCALAPPDATA%\EZ Prompt Browser Rust Release` を共用します。
 
@@ -87,7 +87,7 @@ EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシン�
 ### 主な機能
 
 - **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、履歴付きのクイック検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の並列表示と個別回転。
-- **View** — 画像のフィットと倍率の設定、マウスホイールでの画像送りとループ設定、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
+- **View** — 画像のフィットと倍率の設定、画像送りとループ設定、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
 - **プロンプトビューアー** — ポジティブ・ネガティブプロンプト、生成設定、画像に記録されたモデル・LoRA、BBox表示。プロンプトの整形、表示内容の編集、コピー、TXT保存に対応します。Civitai／Hugging Faceへの照合は設定でオフにできます。
 - **ファイル操作** — コピー・切り取り・貼り付け、エクスプローラーとのドラッグ＆ドロップ、名前変更・一括リネーム、ごみ箱の設定、フォルダーへのコピー・移動、ZIP作成。
 - **対応画像とカタログ** — 一般的な静止画、アニメーションGIF／WebP、PSD／PSPのプレビュー、設定で有効にできるカメラRAWプレビュー、Exif／ICC表示、カタログ検索、サムネイルキャッシュの整理。

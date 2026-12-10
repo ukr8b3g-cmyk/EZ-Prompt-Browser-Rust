@@ -268,6 +268,7 @@ function choose(index,{reveal:scroll=false,keepPicked=false,viewStep=0}={}){
   if(index<0 || index>=data.files.length)index=-1;
   if(!viewing&&!keepPicked){resetPicked();batchAnchor=index<0?null:index;if(index>=0)batchIndices.add(index);}
   const previous=selected;selected=index;paintInspector();
+  updateMoveSelection();
   $('compareSelected').disabled=batchScope!==data.id||batchIndices.size<2||batchEntries.size>0;
   tiles.get(previous)?.setAttribute('aria-selected','false');
   tiles.get(index)?.setAttribute('aria-selected','true');

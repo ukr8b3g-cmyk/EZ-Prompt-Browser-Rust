@@ -1,9 +1,9 @@
 'use strict';
 let wheelRest=0,lastWheel=0,wheelDirection=0;
 $('stage').addEventListener('wheel',event=>{
-  if(viewing&&event.ctrlKey&&event.deltaY){event.preventDefault();zoomImage(event.deltaY<0?'in':'out');return;}
-  if(!viewing||event.altKey||event.shiftKey||!event.deltaY||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
+  if(!viewing||event.altKey||event.metaKey||!event.deltaY||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
   event.preventDefault();
+  if(!event.shiftKey||event.ctrlKey){zoomImage(event.deltaY<0?'in':'out');return;}
   const direction=Math.sign(event.deltaY),now=performance.now();
   if(now-lastWheel>160||direction!==wheelDirection)wheelRest=0;
   lastWheel=now;wheelDirection=direction;

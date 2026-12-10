@@ -3,6 +3,7 @@ mod instance;
 mod tray;
 mod drop_target;
 mod placement;
+mod compare;
 use serde_json::{json, Value};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::{
@@ -30,7 +31,7 @@ use windows::{
 };
 use wry::{
     http::{Response, Uri},
-    NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows,
+    NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
 };
 
 const URL: &str = "https://ezapp.local/index.html";
@@ -40,6 +41,7 @@ enum Action {
     Launch(u64),
     Navigating,
     Quick(Option<PathBuf>),
+    Compare(u64, Vec<PathBuf>),
     TrayOpen,
     TrayQuit,
     TrayReset,
@@ -160,7 +162,8 @@ pub fn run() -> Result<(), String> {
     crate::quick::install(Box::new(move |path| {
         let _ = quick_proxy.send_event(Action::Quick(path));
     }));
-    let mut quick_window = None;
+    let mut quick_window: Option<(WebView, Window)> = None;
+    let mut compare_window: Option<(WebView, Window)> = None;
     let io = workers(4);
     let ipc = workers(4);
     let providers = workers(2);
@@ -269,6 +272,13 @@ pub fn run() -> Result<(), String> {
                     let _ = proxy.send_event(Action::Reply(id, result));
                     return;
                 }
+                if name == "openCompare" {
+                    let action = compare::selection(&args)
+                        .map(|files| Action::Compare(id, files))
+                        .unwrap_or_else(|error| Action::Reply(id, Err(error)));
+                    let _ = proxy.send_event(action);
+                    return;
+                }
                 if name == "dragFiles" {
                     let paths = crate::state().lock()
                         .map_err(|_| "Folder unavailable".to_owned())
@@ -300,8 +310,12 @@ pub fn run() -> Result<(), String> {
         *flow=ControlFlow::Wait;
         match event {
             Event::WindowEvent{window_id,event:WindowEvent::CloseRequested,..}=>{
-                if window_id!=win.id(){quick_window.take();}
-                else {
+                if compare_window.as_ref().is_some_and(|(_, window)| window.id()==window_id){
+                    compare_window.take();
+                }
+                else if quick_window.as_ref().is_some_and(|(_, window)|window.id()==window_id){quick_window.take();}
+                else if window_id==win.id() {
+                    compare_window.take();
                     if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
                     if tray.as_ref().is_some_and(|t|t.visible){win.set_visible(false);}
                     else{*flow=ControlFlow::Exit;}
@@ -325,6 +339,13 @@ pub fn run() -> Result<(), String> {
                 quick_window.take();
                 if let Some(file)=file{quick_window=crate::quick::open(target,&mut context,&file).ok();}
             }
+            Event::UserEvent(Action::Compare(id,files))=>{
+                let result=compare::open(target,&mut context,files)
+                    .map(|window|{compare_window=Some(window); Value::Null});
+                let ok=result.is_ok();
+                let value=result.unwrap_or_else(Value::String);
+                let _=web.evaluate_script(&format!("window.__ezReply({id},{ok},{value})"));
+            }
             Event::UserEvent(Action::TrayOpen)=>show_main(&win,&mut start_maximized),
             Event::UserEvent(Action::TrayQuit)=>{
                 if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
@@ -337,7 +358,7 @@ pub fn run() -> Result<(), String> {
                 if let Some(t)=&mut tray{t.sync();}
                 win.set_always_on_top(crate::preferences()["alwaysOnTop"]==true);
             }
-            Event::LoopDestroyed=>{drop_target.take();quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
+            Event::LoopDestroyed=>{drop_target.take();compare_window.take();quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
             Event::UserEvent(Action::Reply(id,res))=>{
                 let ok=res.is_ok();
                 let value=res.unwrap_or_else(Value::String);

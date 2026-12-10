@@ -200,7 +200,7 @@ $('listing').addEventListener('contextmenu',e=>{
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#contextMenu'))closeMenu();});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')closeMenu();
-  if($('compareDialog').open||$('renameDialog').open||$('prefs').open)return;
+  if($('renameDialog').open||$('prefs').open)return;
   if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(viewing)exitView();$('search').focus();$('search').select();}
   if(e.key==='F5'){e.preventDefault();void refreshFolder();}
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&!e.target.matches('input,select,textarea')){

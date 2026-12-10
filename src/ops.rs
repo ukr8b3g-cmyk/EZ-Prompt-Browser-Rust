@@ -300,9 +300,13 @@ pub(crate) fn drag(owner: Option<HWND>, paths: &[PathBuf]) -> Out<()> {
     let array = unsafe { SHCreateShellItemArrayFromIDLists(&ids) }.map_err(error)?;
     let data: IDataObject =
         unsafe { array.BindToHandler(None, &BHID_DataObject) }.map_err(error)?;
-    // Match Electron's file drag: a drop outside EZ copies or creates a link.
-    unsafe { SHDoDragDrop(owner, &data, None, DROPEFFECT_COPY | DROPEFFECT_LINK) }
-        .map_err(error)?;
+    // Let the Windows Shell and drop target negotiate copy, move, or link.
+    unsafe {
+        SHDoDragDrop(
+            owner, &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
+        )
+    }
+    .map_err(error)?;
     Ok(())
 }
 fn explore(p: &Path, select: bool) -> Out<()> {

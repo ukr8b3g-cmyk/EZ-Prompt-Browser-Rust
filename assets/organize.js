@@ -14,6 +14,7 @@ function paintPicked(){
  for(const [i,t] of tiles){const on=batchHas(i);t.classList.toggle('batchSelected',on);t.setAttribute('aria-selected',String(on));}
  for(const b of $('folderEntries').children)b.setAttribute('aria-selected',String(batchEntries.has(b.dataset.path)));
  $('compareSelected').disabled=batchIndices.size<2||batchEntries.size>0;
+ updateMoveSelection();
  $('batchRename').disabled=!!data?.archive||batchEntries.size>0;
  const count=batchEntries.size+batchIndices.size;if(count>1)msg(count.toLocaleString()+loc(' items selected',' 項目を選択'));
 }
