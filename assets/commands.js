@@ -207,9 +207,9 @@ async function selectionMenu(event,folder=null){
  const sep={separator:true};
  const items=[item('viewImage'),item('compare'),item('explore'),sep,group('Select','選択',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),children:[item('check'),group('Rating','星評価',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
  item('cut'),item('copyFiles'),folder?{id:'paste-into:'+folder,label:loc('Paste into this folder','このフォルダーに貼り付け')}:item('paste'),item('delete'),item('rename'),sep,
- item('copy'),item('move'),item('zip'),sep,item('filename'),item('copyPrompt'),item('batch'),item('editor'),item('print')];
+ item('copy'),item('move'),item('zip'),sep,item('copyPrompt'),item('batch'),item('editor'),item('print'),item('filename')];
  if(available('openAssociated'))items.splice(0,2,item('openAssociated'));
- const targets=available('send')?await api.sendTargets().catch(()=>[]):[];if(targets.length)items.splice(items.length-1,0,{label:actionLabel('send'),children:targets.map(t=>({id:'dest:'+t,label:t}))});
+ const targets=available('send')?await api.sendTargets().catch(()=>[]):[];if(targets.length)items.splice(items.findIndex(entry=>entry.id==='print'),0,{label:actionLabel('send'),children:targets.map(t=>({id:'dest:'+t,label:t}))});
  await api.commandsMenu(items,event.clientX,event.clientY);
 }
 const menuGroups={
