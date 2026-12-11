@@ -383,7 +383,7 @@ function drawFolderEntries(){
  if(data.archive)return;
  const c=criteria(),words=c.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const showOtherFiles=saved('showOtherFiles',false);
- const dirs=data.dirs||[],files=showOtherFiles?(data.other||[]):[];
+ const dirs=data.dirs||[],files=(data.other||[]).filter(entry=>showOtherFiles||isBrowserArchive(entry.name));
  const sorted=(arr)=>arr.slice().sort((a,b)=>collator.compare(a.name,b.name));
  for(const entry of [...sorted(dirs).map(r=>({...r,directory:true})),...sorted(files)]){
   if(!words.every(w=>entry.name.toLowerCase().includes(w))||(!entry.directory&&(c.format||c.marked||c.stars||c.label)))continue;

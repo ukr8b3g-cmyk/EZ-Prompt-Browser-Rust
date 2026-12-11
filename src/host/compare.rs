@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use crate::browse::ComparisonImage;
 use tao::{
     dpi::LogicalSize,
     event_loop::EventLoopWindowTarget,
@@ -12,7 +12,7 @@ use wry::{
 
 const URL: &str = "https://ezcompare.local/compare.html";
 
-pub(super) fn selection(args: &[Value]) -> Result<Vec<PathBuf>, String> {
+pub(super) fn selection(args: &[Value]) -> Result<Vec<ComparisonImage>, String> {
     let source = args
         .first()
         .and_then(Value::as_str)
@@ -28,7 +28,7 @@ pub(super) fn selection(args: &[Value]) -> Result<Vec<PathBuf>, String> {
         .map(|index| {
             let index = index.as_u64().ok_or("Invalid index")? as usize;
             browse
-                .file(source, index)
+                .comparison_image(source, index)
                 .ok_or_else(|| "Selection changed".into())
         })
         .collect()
@@ -37,7 +37,7 @@ pub(super) fn selection(args: &[Value]) -> Result<Vec<PathBuf>, String> {
 pub(super) fn open<T: 'static>(
     target: &EventLoopWindowTarget<T>,
     context: &mut WebContext,
-    files: Vec<PathBuf>,
+    files: Vec<ComparisonImage>,
 ) -> Result<(WebView, Window), String> {
     let japanese = crate::preferences()["language"] == "ja";
     let window = WindowBuilder::new()
@@ -55,8 +55,8 @@ pub(super) fn open<T: 'static>(
         .iter()
         .map(|file| {
             json!({
-                "name": file.file_name().unwrap_or_default().to_string_lossy(),
-                "bytes": file.metadata().ok().map(|metadata| metadata.len())
+                "name": file.name,
+                "bytes": file.bytes
             })
         })
         .collect();
@@ -77,6 +77,7 @@ pub(super) fn open<T: 'static>(
             let index = path
                 .strip_prefix("/compare-image/")
                 .and_then(|s| s.parse::<usize>().ok());
+            // Keep the extraction alive even if the window closes while this read is queued.
             let file = index.and_then(|i| files.get(i)).cloned();
             let is_asset = matches!(path, "/compare.html" | "/compare-view.js");
             let path = path.to_owned();
@@ -84,7 +85,7 @@ pub(super) fn open<T: 'static>(
                 let (status, mime, body) = if !allowed {
                     (403, "text/plain".into(), vec![])
                 } else if let Some(file) = file {
-                    match crate::media::image(&file, false) {
+                    match crate::media::image(&file.path, false) {
                         Ok((mime, body)) => (200, mime, body),
                         Err(_) => (404, "text/plain".into(), vec![]),
                     }

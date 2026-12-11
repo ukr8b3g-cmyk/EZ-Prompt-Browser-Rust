@@ -41,7 +41,7 @@ enum Action {
     Launch(u64),
     Navigating,
     Quick(Option<PathBuf>),
-    Compare(u64, Vec<PathBuf>),
+    Compare(u64, Vec<crate::browse::ComparisonImage>),
     TrayOpen,
     TrayQuit,
     TrayReset,

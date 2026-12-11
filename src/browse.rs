@@ -6,6 +6,7 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::Arc;
 
 const FORMATS: &[&str] = &["png", "jpeg", "webp", "gif", "bmp", "avif", "psd", "psp"];
 const RAW: &[&str] = &[
@@ -15,7 +16,7 @@ const RAW: &[&str] = &[
 
 #[derive(Default)]
 struct Listing {
-    archive: Option<Archive>,
+    archive: Option<Arc<Archive>>,
     watch: Option<FolderWatch>,
     id: String,
     path: PathBuf,
@@ -23,6 +24,15 @@ struct Listing {
     rows: Vec<Value>,
     folders: Vec<Value>,
     other: Vec<Value>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ComparisonImage {
+    pub path: PathBuf,
+    pub name: String,
+    pub bytes: Option<u64>,
+    // Keep extracted files alive after Manage opens a different listing.
+    _archive: Option<Arc<Archive>>,
 }
 
 impl Listing {
@@ -98,6 +108,22 @@ impl Browse {
         }
         Some(listing.path.join(name))
     }
+    pub fn comparison_image(&self, id: &str, index: usize) -> Option<ComparisonImage> {
+        let listing = self.listing(id)?;
+        let path = self.file(id, index)?;
+        let name = if listing.archive.is_some() {
+            listing.images.get(index)?.clone()
+        } else {
+            path.file_name()?.to_string_lossy().into_owned()
+        };
+        Some(ComparisonImage {
+            path,
+            name,
+            bytes: listing.rows.get(index)?.get("bytes")?.as_u64(),
+            _archive: listing.archive.clone(),
+        })
+    }
+
     fn listing(&self, id: &str) -> Option<&Listing> {
         self.active
             .iter()
@@ -677,10 +703,10 @@ fn list_archive(browse: &mut Browse, file: &Path, metadata: &Metadata) -> Result
     let mut l = Listing {
         id,
         path: file.into(),
-        archive: Some(Archive {
+        archive: Some(Arc::new(Archive {
             temp: tmp,
             lock: Default::default(),
-        }),
+        })),
         ..Default::default()
     };
     let mut seen = HashSet::new();
@@ -797,6 +823,54 @@ impl Archive {
             return Err(e.to_string());
         }
         Ok(dest)
+    }
+}
+
+#[cfg(test)]
+mod comparison_tests {
+    use super::*;
+
+    #[test]
+    fn archive_comparison_preserves_names_and_holds_files_for_pending_reads() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = std::env::temp_dir().join(format!(
+            "ez-compare-test-{}-{nonce}", std::process::id()
+        ));
+        fs::create_dir(&temp).unwrap();
+        let archive = Arc::new(Archive {
+            temp: temp.clone(),
+            lock: Default::default(),
+        });
+        fs::write(temp.join("0.png"), b"first").unwrap();
+        fs::write(temp.join("1.png"), b"second").unwrap();
+        let mut browse = Browse {
+            active: Some(Listing {
+                archive: Some(archive),
+                id: "archive".into(),
+                path: temp.join("example.zip"),
+                images: vec![r"folder\original.png".into(), "another.png".into()],
+                rows: vec![json!({"bytes":5}), json!({"bytes":6})],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let first = browse.comparison_image("archive", 0).unwrap();
+        let second = browse.comparison_image("archive", 1).unwrap();
+        assert_eq!(first.name, r"folder\original.png");
+        assert_eq!(second.name, "another.png");
+        assert_eq!(first.bytes, Some(5));
+        assert!(browse.comparison_image("archive", 2).is_none());
+        let queued_read = second.clone();
+        browse.active = None;
+        assert!(browse.comparison_image("archive", 0).is_none());
+        assert_eq!(fs::read(&first.path).unwrap(), b"first");
+        drop((first, second));
+        assert_eq!(fs::read(&queued_read.path).unwrap(), b"second");
+        drop(queued_read);
+        assert!(!temp.exists());
     }
 }
 
