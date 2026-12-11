@@ -166,7 +166,7 @@ async function runCommand(id){
  switch(id){
  case 'viewImage':enterView();break;
  case 'batch':await openRename();break;
- case 'copyPrompt':$('copy').click();break;
+ case 'copyPrompt':return copySelectedPrompt();
  case 'open':{const file=await api.openFilePicker();if(file){await openPath(file);if(data?.focus&&selected>=0)enterView();}break;}
  case 'newFolder':await editEntryName(null);break;
  case 'folder':$('pick').click();break;

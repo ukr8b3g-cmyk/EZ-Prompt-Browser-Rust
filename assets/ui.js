@@ -218,7 +218,7 @@ function showDimensions(){
 function fact(name,value,id=''){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;if(id)dd.id=id;$('facts').append(dt,dd);
 }
-let positiveCopy='',bboxPrompt='';
+let positiveCopy='',selectedPromptCopy='',bboxPrompt='';
 function renderMeta(m={}){
   const openViewer=$('generationOpen');
   openViewer.textContent=loc('Prompt Viewer','プロンプトビューアー');
@@ -232,10 +232,14 @@ function renderMeta(m={}){
     layout.scene,layout.background,...layout.boxes.flatMap(box=>[box.text,box.external?.text])
   ]).filter(value=>typeof value==='string'&&value.trim());
   const savedPrompt=m.positive||[...new Set(savedInputs)].join('\n\n');
-  positiveCopy=m.positive?[m.positive,bboxPrompt].filter(Boolean).join('\n\n'):savedPrompt;
+  positiveCopy=savedPrompt;
+  selectedPromptCopy=m.positive?[m.positive,bboxPrompt].filter(Boolean).join('\n\n'):savedPrompt;
   $('copyBBoxPrompt').disabled=!bboxPrompt;
   const text=m.rawPreview===false?loc('No embedded JPEG preview','埋め込みJPEGプレビューがありません'):m.error || savedPrompt || (m.loading?tr('読み込み中…'):selected<0?tr('画像を選択してください'):tr('保存されたプロンプトはありません'));
-  $('positive').textContent=text;$('copy').disabled=!positiveCopy;
+  $('positive').textContent=text;
+  $('positiveHeading').hidden=!positiveCopy;
+  $('copy').disabled=!positiveCopy;
+  $('copyNeg').disabled=!m.negative;
   for(const [section,id,value] of [['negPart','negative',m.negative],['settingsPart','settings',m.settings],['notesPart','notes',[m.provenance?.kind?.includes('reconstructed')?tr('ワークフローから再構成した情報です。'):'',...(m.warnings||[])].filter(Boolean).join('\n')]]){
     $(section).hidden=!value;$(id).textContent=value||'';
   }
@@ -454,8 +458,17 @@ async function copyText(value){
   try{await api.copyText(value);msg(tr('コピーしました'));}
   catch(e){failure(e);}
 }
-$('copy').onclick=()=>copyText(positiveCopy);
-$('copyNeg').onclick=()=>copyText($('negative').textContent);
+function setPromptCopyIcon(button,run,label){
+  if(label){button.title=label;button.setAttribute('aria-label',label);}
+  button.append($('promptCopyGlyph').content.cloneNode(true));
+  button.onclick=run;
+  return button;
+}
+function copySelectedPrompt(){
+  if(selectedPromptCopy)return copyText(selectedPromptCopy);
+}
+setPromptCopyIcon($('copy'),()=>copyText(positiveCopy));
+setPromptCopyIcon($('copyNeg'),()=>copyText($('negative').textContent));
 $('copyBBoxPrompt').onclick=()=>copyText(bboxPrompt);
 $('copyBBoxData').onclick=()=>copyText(bboxCopies[0]||'');
 $('bbox').onclick=e=>{const b=e.target.closest('[data-bbox-copy]');if(b)void copyText(bboxCopies[Number(b.dataset.bboxCopy)]||'');};
@@ -550,7 +563,14 @@ function openGenerationPanel(meta,name){
     return box;
   };
   const header=row(dialog,'heading');
-  el('h2',header,loc('Prompt Viewer','プロンプトビューアー'));
+  const titleRow=row(header,'promptCopyHeading');
+  el('h2',titleRow,loc('Prompt Viewer','プロンプトビューアー'));
+  const icon=(parent,label,run)=>{
+    const b=el('button',parent);b.type='button';b.className='promptCopyIcon';
+    return setPromptCopyIcon(b,run,label);
+  };
+  const copyAll=icon(titleRow,loc('Copy all metadata','全メタデータをコピー'),
+    ()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n')));
   button(header,loc('Close','閉じる'),()=>dialog.close());
   const summary=section(loc('Summary','概要'));
   const dl=el('dl',summary);
@@ -591,15 +611,18 @@ function openGenerationPanel(meta,name){
     const link=el('a',dialog);link.href=url;link.download=name.replace(/\.[^.]+$/,'')+'_metadata.txt';
     link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   });
-  button(tools,loc('Copy all','すべてコピー'),()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n')));
-  for(const [key,label] of [['positive',loc('Prompt','プロンプト')],['negative',loc('Negative prompt','ネガティブプロンプト')],['settings',loc('Other metadata','その他メタデータ')]]){
-    const box=section(label);
-    button(box,loc('Copy','コピー'),()=>copyText(plain(key)));
+  for(const [key,label,copyLabel] of [
+    ['positive',loc('Positive prompt','ポジティブプロンプト'),loc('Copy positive prompt','ポジティブをコピー')],
+    ['negative',loc('Negative prompt','ネガティブプロンプト'),loc('Copy negative prompt','ネガティブをコピー')],
+    ['settings',loc('Other metadata','その他メタデータ'),loc('Copy generation settings','生成設定をコピー')]
+  ]){
+    const box=section(label);box.className='promptCopyDetails';
+    const copy=icon(box,copyLabel,()=>copyText(plain(key)));
     const chips=key==='settings'?row(box,'chips'):null;
     const body=el('pre',box),editor=el('textarea',box);
     editor.setAttribute('aria-label',label);editor.spellcheck=false;
-    editor.oninput=()=>{draft[key]=editor.value;};
-    fields.push({key,body,editor,chips});
+    editor.oninput=()=>{draft[key]=editor.value;updateCopyStates();};
+    fields.push({key,body,editor,chips,copy});
   }
   function render(){
     for(const {key,body,editor,chips} of fields){
@@ -608,8 +631,28 @@ function openGenerationPanel(meta,name){
       body.hidden=editing;editor.hidden=!editing;
       if(chips){chips.replaceChildren();for(const [k,v] of parseSettings(text))el('span',chips,k+': '+v);}
     }
+    updateCopyStates();
+  }
+  function updateCopyStates(){
+    for(const {editor,copy} of fields)copy.disabled=!editor.value.trim();
+    copyAll.disabled=fields.every(({copy})=>copy.disabled);
   }
   function tryParse(text){try{return JSON.parse(text);}catch{return null;}}
+  const onBackdrop=event=>{
+    if(event.target!==dialog)return false;
+    const {left,top,right,bottom}=dialog.getBoundingClientRect();
+    return event.clientX<left||event.clientX>=right||event.clientY<top||event.clientY>=bottom;
+  };
+  let startedOnBackdrop=false;
+  dialog.addEventListener('pointerdown',event=>{
+    startedOnBackdrop=event.isPrimary&&event.button===0&&onBackdrop(event);
+  });
+  dialog.addEventListener('pointercancel',()=>{startedOnBackdrop=false;});
+  dialog.addEventListener('click',event=>{
+    const dismiss=startedOnBackdrop&&onBackdrop(event);
+    startedOnBackdrop=false;
+    if(dismiss)dialog.close();
+  });
   dialog.addEventListener('keydown',event=>event.stopPropagation());
   dialog.onclose=()=>dialog.remove();render();document.body.append(dialog);dialog.showModal();
     function formatPromptText(text) {

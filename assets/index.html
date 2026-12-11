@@ -33,8 +33,13 @@
  <div id="stage" hidden tabindex="0" aria-label="画像ビュー"><img id="large" alt=""><span id="viewError"></span></div>
  <div id="filmstrip" hidden></div><div id="empty"></div></section>
  <div id="splitRight" class="splitter" tabindex="0" role="separator" aria-orientation="vertical" aria-label="プロパティの幅"></div><aside id="properties"><h2>プロパティ</h2><img id="browsePreview" hidden alt=""><div id="filename"></div><div id="reviewInspector" hidden></div><dl id="facts"></dl>
- <section class="prompt" id="promptPart"><div class="sectionHead"><h3>プロンプト</h3><button id="generationOpen" disabled>Prompt Viewer</button><button id="copy" disabled>全文コピー</button></div><pre id="positive">画像を選択してください</pre></section>
- <details id="negPart" hidden><summary>ネガティブプロンプト</summary><button id="copyNeg">ネガティブをコピー</button><pre id="negative"></pre></details>
+ <template id="promptCopyGlyph"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><rect x="6" y="6" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg></template>
+ <section class="prompt" id="promptPart">
+  <div class="promptViewerRow"><button id="generationOpen" type="button" disabled>Prompt Viewer</button></div>
+  <div class="promptCopyHeading" id="positiveHeading" hidden><h3>ポジティブプロンプト</h3><button id="copy" class="promptCopyIcon" type="button" title="ポジティブをコピー" aria-label="ポジティブをコピー" disabled></button></div>
+  <pre id="positive">画像を選択してください</pre>
+ </section>
+ <details id="negPart" class="promptCopyDetails" hidden><summary>ネガティブプロンプト</summary><button id="copyNeg" class="promptCopyIcon" type="button" title="ネガティブをコピー" aria-label="ネガティブをコピー" disabled></button><pre id="negative"></pre></details>
  <details id="settingsPart" hidden><summary>生成設定</summary><pre id="settings"></pre></details>
  <details id="bboxPart" hidden><summary id="bboxTitle">BBox</summary><div class="bboxActions"><button id="copyBBoxPrompt">BBoxプロンプトを一括コピー</button><button id="copyBBoxData">座標・設定もコピー</button></div><div id="bbox"></div></details>
  <section id="resources" hidden><div class="sectionHead"><h3>画像に記録されたモデル</h3><button id="retryModels">再照合</button></div><small id="modelSource"></small><div id="modelRows"></div></section><details id="notesPart" hidden><summary>読み取り情報</summary><pre id="notes"></pre></details><details id="photoSection" hidden open><summary>撮影情報</summary><dl id="photoFields"></dl></details><section id="boxMap" hidden><h3>BBox</h3><div></div></section></aside>

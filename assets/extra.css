@@ -82,3 +82,17 @@ body :is(#prefs,#aboutDialog) { background:var(--dialog-bg); color:var(--dialog-
 #tabs .reorderHandle::before { content:'⠿'; opacity:.7; margin-right:4px; }
 .sideRow[data-order-id] .reorderHandle::after { content:'⠿'; padding-left:6px; opacity:.65; }
 .reorderTarget { outline:1px solid var(--accent); outline-offset:-2px; }
+
+
+/* Inline copy controls keep labels and text readable in the narrow inspector. */
+.promptViewerRow{display:flex;justify-content:flex-start;margin-bottom:8px}
+.promptCopyHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px}
+.promptCopyDetails{position:relative}
+.promptCopyDetails[open]>summary{padding-inline-end:36px;min-height:30px;line-height:30px}
+.promptCopyDetails>.promptCopyIcon{position:absolute;inset-inline-end:0;top:10px}
+#generationDialog .promptCopyDetails>.promptCopyIcon{inset-inline-end:7px;top:7px}
+.promptCopyIcon{display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;padding:0;border-color:transparent;background:transparent;color:inherit}
+.promptCopyIcon:hover:not(:disabled){background:var(--edge);border-color:var(--edge)}
+.promptCopyIcon:focus-visible{outline:2px solid #76bfea;outline-offset:-2px}
+.promptCopyIcon:disabled{opacity:.4}
+#generationDialog .promptCopyHeading{flex:1;min-width:0}

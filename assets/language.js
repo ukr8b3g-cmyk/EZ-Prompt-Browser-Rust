@@ -63,6 +63,8 @@ const messages={
   "全文コピー": "Copy all",
   "画像を選択してください": "Select an image",
   "ネガティブプロンプト": "Negative prompt",
+  "ポジティブプロンプト": "Positive prompt",
+  "ポジティブをコピー": "Copy positive prompt",
   "ネガティブをコピー": "Copy negative prompt",
   "生成設定": "Generation settings",
   "BBoxプロンプトを一括コピー": "Copy all BBox prompts",
