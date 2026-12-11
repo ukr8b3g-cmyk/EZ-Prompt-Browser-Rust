@@ -10,7 +10,7 @@ header nav button:not(:disabled):hover{background:#46738c}header nav button:disa
 .reviewControls button{cursor:pointer;pointer-events:auto;line-height:16px;font-size:12px}
 .tile .reviewControls button{opacity:0;border-radius:3px;background:#232a30e8;color:white;padding:0 4px;border:1px solid #67727b}
 .tile:hover .reviewControls button,.tile:focus-within .reviewControls button,.tile .reviewControls button[data-used=true]{opacity:1}
-.review-rating{justify-self:start}.tile .review-rating[data-used=true]{color:#ffda84}.tile .review-checked[aria-pressed=true]{background:#a64e0a;color:white}
+.review-rating{justify-self:start}.tile .review-rating[data-used=true]{color:#ffda84}.tile .review-checked[aria-pressed=true]{background:#f55c00;border-color:#ff954d;color:white}
 .tile .review-color{grid-column:1 / -1;height:7px;width:100%;align-self:end}
 .review-color[data-color=red],#reviewPicker [data-color=red]{--swatch:#df5459}
 .review-color[data-color=yellow],#reviewPicker [data-color=yellow]{--swatch:#e6bf49}

@@ -1,6 +1,6 @@
 [package]
 name = "ez-prompt-browser-rust"
-version = "1.0.9"
+version = "1.0.10"
 license = "MIT"
 edition = "2021"
 
