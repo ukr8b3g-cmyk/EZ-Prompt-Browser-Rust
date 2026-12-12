@@ -218,8 +218,9 @@ function showDimensions(){
 function fact(name,value,id=''){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;if(id)dd.id=id;$('facts').append(dt,dd);
 }
-let positiveCopy='',selectedPromptCopy='',bboxPrompt='';
+let positiveCopy='',bboxPrompt='',promptMetaLoading=false,pendingPromptMenu=null;
 function renderMeta(m={}){
+  promptMetaLoading=Boolean(m.loading);
   const openViewer=$('generationOpen');
   openViewer.textContent=loc('Prompt Viewer','プロンプトビューアー');
   openViewer.disabled=!m.summary;
@@ -233,7 +234,6 @@ function renderMeta(m={}){
   ]).filter(value=>typeof value==='string'&&value.trim());
   const savedPrompt=m.positive||[...new Set(savedInputs)].join('\n\n');
   positiveCopy=savedPrompt;
-  selectedPromptCopy=m.positive?[m.positive,bboxPrompt].filter(Boolean).join('\n\n'):savedPrompt;
   $('copyBBoxPrompt').disabled=!bboxPrompt;
   const text=m.rawPreview===false?loc('No embedded JPEG preview','埋め込みJPEGプレビューがありません'):m.error || savedPrompt || (m.loading?tr('読み込み中…'):selected<0?tr('画像を選択してください'):tr('保存されたプロンプトはありません'));
   $('positive').textContent=text;
@@ -249,6 +249,11 @@ function renderMeta(m={}){
     const result=BBoxView.render(m.bbox,language,escape);
     $('bboxTitle').textContent=result.title;$('bbox').innerHTML=result.html;bboxCopies=result.copies;
     $('bboxPart').open=true;
+  }
+  if(pendingPromptMenu&&(pendingPromptMenu.version!==selectionVersion||!promptMetaLoading)){
+    const pending=pendingPromptMenu;
+    pendingPromptMenu=null;
+    if(pending.version===selectionVersion)runPromptMenuAction(pending.id);
   }
 }
 let metaBusy=false,metaIdleTimer;
@@ -464,8 +469,11 @@ function setPromptCopyIcon(button,run,label){
   button.onclick=run;
   return button;
 }
-function copySelectedPrompt(){
-  if(selectedPromptCopy)return copyText(selectedPromptCopy);
+function runPromptMenuAction(id){
+  if(promptMetaLoading){pendingPromptMenu={id,version:selectionVersion};return;}
+  if(id==='copyPrompt'&&positiveCopy)return copyText(positiveCopy);
+  if(id==='promptView'&&!$('generationOpen').disabled)return $('generationOpen').click();
+  msg(loc('No saved prompt information','保存されたプロンプト情報はありません'));
 }
 setPromptCopyIcon($('copy'),()=>copyText(positiveCopy));
 setPromptCopyIcon($('copyNeg'),()=>copyText($('negative').textContent));

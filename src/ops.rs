@@ -48,7 +48,10 @@ use windows::{
     },
 };
 
+mod recycle_batch;
+
 type Out<T> = Result<T, String>;
+type FileIdentity = (u64, u64, u64, u32);
 const HIDDEN: u32 = 0x08000000;
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -359,9 +362,7 @@ fn open_associated_file(owner: isize, path: &Path) -> Out<()> {
         format!("Windows could not open this file ({result})")
     })
 }
-fn recycle(owner: isize, path: &Path) -> Out<()> {
-    unsafe { OleInitialize(None) }.map_err(error)?;
-    let _ole = OleSession;
+fn recycle_operation(owner: isize) -> Out<IFileOperation> {
     unsafe {
         let operation: IFileOperation =
             CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER).map_err(error)?;
@@ -379,6 +380,15 @@ fn recycle(owner: isize, path: &Path) -> Out<()> {
                     | FOFX_EARLYFAILURE,
             )
             .map_err(error)?;
+        Ok(operation)
+    }
+}
+
+fn recycle(owner: isize, path: &Path) -> Out<()> {
+    unsafe { OleInitialize(None) }.map_err(error)?;
+    let _ole = OleSession;
+    let operation = recycle_operation(owner)?;
+    unsafe {
         let path = wide(path);
         let item: IShellItem =
             SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).map_err(error)?;
@@ -432,6 +442,25 @@ fn remove(owner: isize, ps: Vec<PathBuf>, force: bool) -> Out<Value> {
             return Ok(Value::Null);
         }
     }
+    let (removed, mut err) = if !permanent && ps.len() > 1
+        && identities.iter().all(|key| key.3 & (0x10 | 0x400) == 0)
+    {
+        recycle_batch::run(owner, &ps, &identities)?
+    } else {
+        remove_individually(owner, &ps, identities, permanent)
+    };
+    if !removed.is_empty() {
+        if let Err(e) = crate::catalog::remove_paths(&removed) {
+            if !err.is_empty() { err.push_str(" / "); }
+            err.push_str(&e);
+        }
+    }
+    Ok(json!({"removed":removed,"error":err}))
+}
+
+fn remove_individually(owner: isize, ps: &[PathBuf], identities: Vec<FileIdentity>, permanent: bool)
+    -> (Vec<PathBuf>, String)
+{
     let mut removed = vec![];
     let mut err = String::new();
     for (p, key) in ps.iter().zip(identities) {
@@ -460,14 +489,9 @@ fn remove(owner: isize, ps: Vec<PathBuf>, force: bool) -> Out<Value> {
         }
         removed.push(p.clone());
     }
-    if !removed.is_empty() {
-        if let Err(e) = crate::catalog::remove_paths(&removed) {
-            err.push_str(&e);
-        }
-    }
-    Ok(json!({"removed":removed,"error":err}))
+    (removed, err)
 }
-fn identity(p: &Path) -> Out<(u64, u64, u64, u32)> {
+fn identity(p: &Path) -> Out<FileIdentity> {
     let s = fs::symlink_metadata(p).map_err(error)?;
     Ok((
         s.file_size(),

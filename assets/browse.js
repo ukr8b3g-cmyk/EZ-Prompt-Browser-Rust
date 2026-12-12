@@ -41,7 +41,7 @@ function project(){
   data.visible=data.ordered.filter(r=>(!c.format||r.ext===c.format)&&r.bytes>=min&&r.bytes<=max&&reviewPasses(reviewOf(r),c)&&words.every(w=>r.lower.includes(w)));
   drawFolderEntries();data.files=data.visible.map(r=>r.name);data.id=crypto.randomUUID();lastLayout=null;
 }
-function applyList({editedIndex=null}={}){
+function applyList({editedIndex=null,keepScroll=false}={}){
   if(!data)return;
   const keepView=viewing && editedIndex!==null;
   const original=keepView?{name:data.files[focusBeforeView.index],top:focusBeforeView.top}:null;
@@ -58,7 +58,7 @@ function applyList({editedIndex=null}={}){
   tiles.clear();$('space').replaceChildren();
   const i=data.files.indexOf(snap.name);
   $('view').disabled=!data.files.length;$('empty').textContent=data.files.length||$('folderEntries').childElementCount?'':tr('一致する画像はありません');
-  $('listing').scrollTop=i<0?0:snap.top;draw();const target=editedIndex!==null?Math.min(editedIndex,data.files.length-1):i<0?(data.files.length?0:-1):i;
+  $('listing').scrollTop=i<0&&!keepScroll?0:snap.top;draw();const target=editedIndex!==null?Math.min(editedIndex,data.files.length-1):i<0?(data.files.length?0:-1):i;
   choose(target,{reveal:target>=0});updateStatus();
   if(keepView && target>=0){enterView();const previous=data.files.indexOf(original.name);if(previous>=0)focusBeforeView={index:previous,top:original.top};}
 }
@@ -128,7 +128,7 @@ function updateChangedCatalog(next){
   if(treeChanged){childrenCache.clear();void renderSide();}
 }
 function pollFolderChanges(){
-  if(!data||data.archive||viewing||document.hidden||openingFolder||folderRefresh||maintenancePaused||itemDrag||
+  if(!data||data.archive||viewing||document.hidden||openingFolder||folderRefresh||deleteBusy||maintenancePaused||itemDrag||
      !$('contextMenu').hidden||document.querySelector('dialog[open], :popover-open, #listing input, .marquee:not([hidden])'))return;
   folderRefresh=api.refreshChanged(data.sourceId,$('recursive').checked)
     .then(next=>{if(next)updateChangedCatalog(next);})
