@@ -1,127 +1,144 @@
-[日本語](#日本語) · [Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.12/EZ-Prompt-Browser-Rust-1.0.12-Windows-x64-Setup.exe) · [Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.12/EZ-Prompt-Browser-Rust-1.0.12-Windows-x64.zip) · [MIT License](LICENSE)
-
-![Manage showing favorites, image thumbnails, and the selected image's prompt](docs/screenshots/manage-overview.png)
-
 # EZ Prompt Browser Rust
 
-A simple, fast Windows image browser built with Rust and WebView2. Open local images, browse folders, and read embedded generation prompts in one window. Keep the app running in the notification area for quick reopening.
+[日本語の使い方](#日本語)　·　[Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)　·　[MIT](LICENSE)
 
-## Install and open
+Browse local images on Windows, find the words that produced a particular look, and copy just what you want to try next. Select a thumbnail to see its histogram, prompt, seed and model in **Properties**.
 
-1. Download and run **Windows Setup** to install for the current user and add a Start menu shortcut. For the ZIP edition, extract the full archive and run **EZ Prompt Browser Rust.exe** beside its `assets` folder.
-2. Open a folder in the **Folder tree**, or paste a path into the address bar. The first launch opens in English with **Folder tree** selected.
-3. Choose an image to read its metadata in **Properties**. Press Enter or double-click to open **View**. Use the mouse wheel or Page Up/Page Down to step through images, Ctrl + mouse wheel to zoom, and Enter to return to Manage. In the comparison window, scroll over an image to zoom.
+![Manage and Properties showing 15 landscape variations, an RGB histogram and prompt controls](docs/screenshots/overview-en.jpg)
 
-The app requires 64-bit Windows 10 or 11 and the Microsoft Edge WebView2 Runtime. ZIP and RAR browsing and ZIP creation use an installed copy of 7-Zip. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) · [7-Zip](https://www.7-zip.org/)
+**v1.1.0**　[Inspect and copy](#inspect-and-copy) · [Search](#search-a-folder) · [Compare](#compare-two-prompts) · [Batch tools](#organize-and-export) · [History](#choose-what-to-keep)
 
-Language is the first option in **Settings**. Turn off **Show the folder tree first** in the Manage settings to start in Favorites. Both release packages share a per-user release profile under `%LOCALAPPDATA%\EZ Prompt Browser Rust Release`.
+## Open your first folder
 
-## What is included
+1. On 64-bit Windows 10 or 11, run **Windows Setup** for your user account. For the ZIP edition, extract the entire archive and open `EZ Prompt Browser Rust.exe` beside the `assets` folder.
+2. Choose a folder in the tree or paste its path into the address bar. Select an image that contains generation metadata. The examples below use sample PNGs with A1111 parameters. Available fields depend on what the original app saved.
+3. Press **Enter** to switch between Manage and View. Use the wheel to step through images and **Ctrl + wheel** to zoom. Drag the rectangle in the navigator to move around a magnified image. Right-click the status bar to choose which fields appear there.
 
-- **Manage** — folder tree and favorites, folder covers, adjustable thumbnails, Quick Search with history, sorting, grouping, check marks, ratings, color labels, and side-by-side image viewing with independent rotation.
-- **View** — adjustable fit and zoom settings, image navigation with optional wraparound, fullscreen, a collapsible filmstrip, slideshow, and QuickLook.
-- **Prompt Viewer** — positive and negative prompts, generation settings, model and LoRA names recorded in the image, and BBox previews where available. Copy the positive prompt or seed from Properties, the image context menu, or Prompt Viewer. The copy buttons in Prompt Viewer use your current edits. Model source lookup can contact Civitai and Hugging Face and can be disabled in Settings.
-- **Windows file operations** — copy, cut, paste, drag and drop with Explorer, rename, batch rename, recycle-bin settings, copy or move to a folder, and ZIP creation.
-- **Formats and catalog** — common still images, animated GIF/WebP, PSD and PSP previews, optional camera RAW previews, Exif and ICC display, catalog search, and thumbnail cache maintenance.
+Requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Install [7-Zip](https://www.7-zip.org/) for ZIP/RAR browsing and ZIP creation. HEIC, JPEG XL and JPEG 2000 decoding depends on the available Windows codecs.
 
-## How it evolved
+## Inspect and copy
 
-EZ Prompt Browser Rust grew out of a tool for reading embedded generation metadata. The first Rust release brings folder browsing, image viewing, and prompt inspection together in one Windows app.
+Right-click a thumbnail and choose **Copy Positive Prompt** or **Copy Seed**. For individual words or settings, open **Prompt Viewer**. The model section lists recorded resources separately from the prompt. Online lookup can contact Civitai and Hugging Face. Turn off automatic lookup in Settings to keep it local.
 
-## Screenshots
+![Prompt Viewer with model, positive and negative prompts and clickable generation parameters](docs/screenshots/details-en.png)
 
-![Manage with folders, thumbnails, and Properties](docs/screenshots/manage.jpg)
-
-Browse folders and select an image to read its prompt in Properties while staying in Manage.
-
-<img src="docs/screenshots/properties-model-lookup.png" width="385" alt="Properties showing the prompt, generation settings, and a Civitai result">
-
-Expand **Generation settings** for the recorded parameters. A matched model can display its version, sample images, and Civitai link.
-
-### Settings
-
-| Manage and View | Appearance and file handling |
+| Default shortcut | Action |
 | --- | --- |
-| [<img src="docs/screenshots/settings-language-view.png" width="300" alt="Language, Manage, and View settings">](docs/screenshots/settings-language-view.png)<br>Change the interface language, startup folder, and default View zoom. | [<img src="docs/screenshots/settings-files-models.png" width="300" alt="Appearance, file operations, and model lookup settings">](docs/screenshots/settings-files-models.png)<br>Set the theme, deletion behavior, duplicate filename handling, and automatic model lookup. |
+| Ctrl + Shift + C | Copy the positive prompt |
+| Ctrl + Alt + C | Copy the seed |
+| Ctrl + Shift + P | Open Prompt Viewer |
+| Ctrl + Shift + F | Search generation data |
+| Ctrl + Shift + D | Compare selected prompts |
+| Ctrl + Shift + H | Open copy history |
+| Alt + O | Open settings |
 
-| Navigation and preview | Formats and catalog |
-| --- | --- |
-| [<img src="docs/screenshots/settings-shortcuts-quicklook.png" width="300" alt="Keyboard shortcuts, slideshow, QuickLook, and startup settings">](docs/screenshots/settings-shortcuts-quicklook.png)<br>Change shortcuts, slideshow timing, QuickLook controls, and startup behavior. | [<img src="docs/screenshots/settings-formats-catalog.png" width="300" alt="File types, archive plug-ins, color management, and catalog settings">](docs/screenshots/settings-formats-catalog.png)<br>Enable file formats and archive support, choose a color profile, and decide what the catalog indexes. |
+## Search a folder
 
-<img src="docs/screenshots/settings-thumbnail-cache.jpg" width="555" alt="Thumbnail cache size and per-folder maintenance controls">
+Press **Ctrl + Shift + F**, choose both prompts and type `amber`. Six of the fifteen sample images match. Add a second word to require both terms, or refine those six results by model, LoRA or exact seed. Choose **Find matching settings** on one image to use it as your starting point.
 
-View the cache size by folder, set its limit, or clear and rebuild thumbnails for a selected folder.
+![Six results for amber in the current list](docs/screenshots/find-en.png)
+
+## Compare two prompts
+
+Ctrl-click two images in Manage and press **Ctrl + Shift + D**. The left side shows words removed from the baseline in red. The right side shows additions in green. Here, the lighting changed from “amber sunset” to “blue hour” and the seed changed by one. Copy the additions to try the new lighting, or copy the shared words to keep the landscape description.
+
+![Prompt comparison showing the changes in lighting and seed](docs/screenshots/compare-en.png)
+
+## Organize and export
+
+Use ratings, color labels, categories, tags and notes to mark keepers. Add images from several folders to **Image Basket** to work with them together. Batch rename supports patterns such as `{model}_{seed}_###`. Check the proposed names before applying changes.
+
+Select images and choose **Convert format**. Pick a destination, choose whether to resize, and set which metadata to carry over. Use the JSON option for a separate record of generation data. Animated or multipage sources export only the first frame or page. Check the results before sharing files that may contain prompts or Exif.
+
+![Batch output size, metadata and destination controls](docs/screenshots/export-en.png)
+
+## Choose what to keep
+
+Open **Alt + O → History**. Set a separate count and retention period for copies, searches, destinations and navigation. Use **Clear histories** to remove existing entries. Disabling recording stops new entries. Pinned copies survive exit. Up to 100 pins share the 5 MiB copy history budget with ordinary copies.
+
+![History settings with retention periods, memory options and cleanup controls](docs/screenshots/retention-en.png)
+
+By default, browsing and searching do not keep prompt text in the metadata cache. Explicit copies and the catalog have separate controls. For a smaller catalog, index settings only. Include prompts for text search across indexed files. Full records over 256 KiB are skipped and counted. Thumbnail cache limits are managed separately.
 
 ## Build from source
 
-Use a Rust MSVC toolchain targeting `x86_64-pc-windows-msvc`, the Windows .NET Framework compiler, and NSIS 3. From a Windows PowerShell session, run:
+Use Rust for `x86_64-pc-windows-msvc`, the Windows .NET Framework compiler and NSIS 3. In PowerShell run
 
 ```powershell
 .\scripts\Build-Release.ps1 -NsisCompiler 'C:\Path\To\makensis.exe'
 ```
 
-This builds the Rust executable and both Windows shell helpers, then writes the installer, ZIP, and SHA-256 checksums to `dist\`. The code is distributed under the MIT license. Generation metadata components come from [EZ Prompt Viewer](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Viewer).
-
-## Startup measurements
-
-On the test PC, v1.0.0 displayed the image in a median of 1.10 s from a fresh launch and 0.20 s with the app already running in the notification area. [Test conditions](docs/performance.md#english) · [Trial data (CSV)](docs/performance.csv)
+The installer, ZIP and checksums are written to `dist`. Generation metadata components come from [EZ Prompt Viewer](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Viewer). [Historical startup measurements for v1.0.0](docs/performance.md#english) · [Trial data](docs/performance.csv)
 
 ---
 
 ## 日本語
 
-![お気に入り、サムネイル一覧、選択した画像のプロンプトを表示したManage](docs/screenshots/manage-overview.png)
+**EZ Prompt Browser Rust** は、Windowsで画像を見ながら、生成に使ったプロンプトやシードを探して再利用できる画像ブラウザーです。サムネイルをクリックすると、右の「プロパティ」にヒストグラム、生成情報、モデル名が表示されます。
 
-EZ Prompt Browser Rustは、起動と画像表示の速さを重視したシンプルなWindows用画像ブラウザーです。RustとWebView2を使い、フォルダーの閲覧から画像に埋め込まれた生成プロンプトの確認まで、一つの画面で操作できます。通知領域に常駐させて、必要なときにすばやく開けます。
+[セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)
 
-### インストールと基本操作
+![画像一覧とプロパティ。右上にヒストグラム、中央にプロンプトとシードのコピーボタン](docs/screenshots/overview-ja.jpg)
 
-1. [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.12/EZ-Prompt-Browser-Rust-1.0.12-Windows-x64-Setup.exe)を実行すると、現在のWindowsユーザーにインストールされ、スタートメニューに追加されます。[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.0.12/EZ-Prompt-Browser-Rust-1.0.12-Windows-x64.zip)は全体を展開し、`assets`と同じ場所にある実行ファイルを起動します。
-2. 初回は英語で **Folder tree** が開きます。ツリーからフォルダーを選ぶか、アドレス欄にパスを入力します。
-3. 画像を選ぶと右の **Properties** に生成情報が出ます。EnterかダブルクリックでViewに切り替えます。ホイールまたはPage Up／Page Downで画像を送り、Ctrl＋ホイールで拡大・縮小できます。EnterでManageに戻ります。比較画面では画像の上でホイールを回すと拡大・縮小できます。
+### 最初のフォルダーを開く
 
-言語は **Settings** の先頭で切り替えられます。Manageの「ツリーを先頭に表示」をオフにすると、お気に入りが初期表示になります。セットアップ版とZIP版は配布用のユーザープロファイル `%LOCALAPPDATA%\EZ Prompt Browser Rust Release` を共用します。
+1. 64ビット版のWindows 10／11でセットアップ版を実行します。ZIP版はフォルダーごと展開し、`assets` と同じ場所にある `EZ Prompt Browser Rust.exe` を起動します。
+2. 初回は英語表示です。**Alt + O** で設定を開き、**General → Language** で日本語を選びます。
+3. 左のツリーからフォルダーを選ぶか、アドレス欄にパスを貼り付けます。下の例では、生成条件を埋め込んだ風景画像を15枚使っています。表示できる項目は画像に記録された内容によって変わります。
+4. **Enter** で一覧とビューアーを切り替えます。ホイールで前後の画像に移動し、**Ctrl＋ホイール** で拡大します。拡大中はナビゲーターの枠をドラッグして表示位置を調整できます。下部のステータスバーは右クリックで表示項目を選べます。
 
-64ビット版のWindows 10または11とMicrosoft Edge WebView2ランタイムが必要です。ZIP／RARの閲覧とZIP作成には7-Zipを使用します。
+[WebView2ランタイム](https://developer.microsoft.com/microsoft-edge/webview2/) が必要です。ZIP・RARの閲覧とZIPの作成には [7-Zip](https://www.7-zip.org/) を使用します。HEIC・JPEG XL・JPEG 2000の読み込みはWindowsのコーデック環境に依存します。
 
-### 主な機能
+### プロンプトやシードをコピーする
 
-- **Manage** — フォルダーツリー、お気に入り、フォルダー表紙、サムネイルサイズ、履歴付きのクイック検索、並べ替えと絞り込み、チェック・星評価・色ラベル、複数画像の並列表示と個別回転。
-- **View** — 画像のフィットと倍率の設定、画像送りとループ設定、全画面、開閉できるフィルムストリップ、スライドショー、QuickLook。
-- **プロンプトビューアー** — ポジティブ・ネガティブプロンプト、生成設定、画像に記録されたモデル・LoRA、BBox表示。プロパティ、画像の右クリックメニュー、プロンプトビューアーから、ポジティブプロンプトとシードを個別にコピーできます。ビューアーでは編集中の内容をコピーでき、整形やTXT保存にも対応します。Civitai／Hugging Faceへの照合は設定でオフにできます。
-- **ファイル操作** — コピー・切り取り・貼り付け、エクスプローラーとのドラッグ＆ドロップ、名前変更・一括リネーム、ごみ箱の設定、フォルダーへのコピー・移動、ZIP作成。
-- **対応画像とカタログ** — 一般的な静止画、アニメーションGIF／WebP、PSD／PSPのプレビュー、設定で有効にできるカメラRAWプレビュー、Exif／ICC表示、カタログ検索、サムネイルキャッシュの整理。
+画像を右クリックすると「ポジティブプロンプトをコピー」「シードをコピー」を選べます。一部の単語だけ使いたいときは、プロンプトビューアーの「部分コピー」を開きます。下部の生成設定は値ごとにコピーできます。
 
-### これまでの経過
+![プロンプトビューアーの上部にコピー操作と使用モデル、下部に生成設定](docs/screenshots/details-ja.png)
 
-画像の生成情報を読み取るツールから始まり、フォルダーの閲覧、画像表示、プロンプトの確認を一つのアプリにまとめました。v1.0.0はRust版の初回配布です。
+「使用モデル・リソース」には、画像に記録されたモデルやLoRAを本文と分けて表示します。配布元の照合にはCivitaiやHugging Faceへの通信が発生する場合があります。自動照合は設定でオフにできます。
 
-### スクリーンショット
-
-![フォルダーとサムネイル、プロパティを並べたManage](docs/screenshots/manage.jpg)
-
-Manageで画像を選ぶと、一覧を開いたまま右のプロパティでプロンプトを読めます。
-
-<img src="docs/screenshots/properties-model-lookup.png" width="385" alt="プロンプト、生成設定、Civitaiの照合結果を表示したプロパティ欄">
-
-「生成設定」を開くと、画像に記録されたパラメーターを確認できます。モデルを照合できた場合は、バージョンやサンプル画像、Civitaiへのリンクが表示されます。
-
-#### 設定画面
-
-| ManageとView | 外観とファイル操作 |
+| 初期ショートカット | 操作 |
 | --- | --- |
-| [<img src="docs/screenshots/settings-language-view.png" width="300" alt="言語、Manage、Viewの設定">](docs/screenshots/settings-language-view.png)<br>表示言語、起動時に開くフォルダー、Viewの初期倍率を設定できます。 | [<img src="docs/screenshots/settings-files-models.png" width="300" alt="外観、ファイル操作、モデル照合の設定">](docs/screenshots/settings-files-models.png)<br>テーマや削除の動作、同名ファイルがある場合の処理、モデルの自動照合を設定できます。 |
+| Ctrl + Shift + C | ポジティブプロンプトをコピー |
+| Ctrl + Alt + C | シードをコピー |
+| Ctrl + Shift + P | プロンプトビューアーを開く |
+| Ctrl + Shift + F | プロンプト検索 |
+| Ctrl + Shift + D | プロンプト差分比較 |
+| Ctrl + Shift + H | コピー履歴 |
+| Alt + O | 設定を開く |
 
-| 操作とプレビュー | ファイル形式とカタログ |
-| --- | --- |
-| [<img src="docs/screenshots/settings-shortcuts-quicklook.png" width="300" alt="ショートカット、スライドショー、QuickLook、起動の設定">](docs/screenshots/settings-shortcuts-quicklook.png)<br>ショートカット、スライドショーの間隔、QuickLookの起動操作、常駐を設定できます。 | [<img src="docs/screenshots/settings-formats-catalog.png" width="300" alt="対応ファイル形式、書庫、カラー管理、カタログの設定">](docs/screenshots/settings-formats-catalog.png)<br>使うファイル形式と書庫の種類、出力プロファイル、カタログに登録する情報を選べます。 |
+### 夕焼けの画像を探す
 
-<img src="docs/screenshots/settings-thumbnail-cache.jpg" width="555" alt="サムネイルキャッシュの容量とフォルダー別の整理操作">
+**Ctrl + Shift + F** を押し、検索対象を「両方のプロンプト」にして `amber` と入力すると、作例15枚のうち6枚が見つかります。スペースで区切ると、すべての語を含む画像に絞れます。
 
-サムネイルキャッシュは、フォルダー別の使用量を確認でき、上限の変更やフォルダー単位での削除・再構築ができます。
+![amber の検索結果。15枚のうち6枚が一致し、各行から差分比較を開ける](docs/screenshots/find-ja.png)
 
-### ライセンスと起動の測定データ
+さらに絞るには「前の検索結果だけを再検索」をオンにし、モデル名やLoRA、シードを指定します。シードは数値全体で一致します。画像から探す場合は「同じ生成条件の画像を検索」、条件別にまとめて見る場合は「生成条件でグループ化」を使います。
 
-MITライセンスで公開しています。[ライセンス全文](LICENSE)
+### 2枚の違いを見つける
 
-テストPCでv1.0.0が画像を開くまでの時間を測定しました。中央値はコールド起動で1.10秒、通知領域に常駐した状態で0.20秒でした。[測定条件](docs/performance.md#日本語) · [各回の測定データ（CSV）](docs/performance.csv)
+一覧で **Ctrl** を押しながら2枚を選び、**Ctrl + Shift + D** を押します。「変更点のみ」をオンにすると、左に削除された語、右に追加された語が並びます。
+
+![赤い欄に夕焼けの語句、緑の欄に青い時間帯の語句。下段にはシードの違い](docs/screenshots/compare-ja.png)
+
+この例では `amber sunset` が `blue hour` に変わり、シードも72461から72462に変わっています。光の表現だけ試すなら「追加部分をコピー」、山と森の描写を再利用するなら「共通部分をコピー」を選びます。
+
+### 画像をまとめて整理・変換する
+
+星評価、色ラベル、カテゴリー、タグ、メモで候補を整理できます。別々のフォルダーから集めるときは「バスケットに追加」を使います。一括リネームでは `{model}_{seed}_###` のようにモデル名、シード、連番を組み合わせ、変更後の名前を確認してから実行できます。
+
+![ファイル形式変換の出力サイズ、生成情報・Exif・ICCの保持、JSON保存と保存先](docs/screenshots/export-ja.png)
+
+画像を複数選び「ファイル形式変換」を開きます。出力サイズ、形式、残すメタデータ、保存先の順に指定します。生成条件を別ファイルにも残す場合は「JSONも保存」をオンにします。動画形式の画像や複数ページの画像は先頭フレーム・ページだけが対象です。配布前にはプロンプトやExifが含まれていないか確認してください。
+
+### 履歴とカタログの容量を管理する
+
+**Alt + O → 履歴管理** で、コピー履歴、検索履歴、移動・出力先、戻る・進むの件数と保存期間を個別に指定します。記録をオフにすると新規追加が止まります。すでに保存した履歴は「個別に整理」または「履歴を一括クリア」から削除できます。
+
+![履歴管理の設定。上半分に件数と期間、下半分に保存の選択とクリア操作](docs/screenshots/retention-ja.png)
+
+- **よく使うコピーだけ残す**　コピー履歴を「終了まで」にして、必要な項目だけ固定します。固定は最大100件、コピー履歴全体の上限は固定分を含めて5 MiBです。
+- **閲覧時のメモリ使用量を抑える**　初期設定では「閲覧・検索後にプロンプト本文をメモリに保持しない」がオンです。明示的なコピーとカタログ登録は別に管理されます。
+- **カタログを小さくする**　「カタログ・キャッシュ」で生成設定だけを登録します。登録済みの画像を本文でも検索したい場合はプロンプトを含めます。全文登録で256 KiBを超えるレコードはスキップされ、件数が表示されます。
+
+[ビルド手順](#build-from-source) · [MITライセンス](LICENSE) · [旧版の起動時間と測定条件](docs/performance.md#日本語)

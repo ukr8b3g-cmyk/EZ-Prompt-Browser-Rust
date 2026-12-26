@@ -1,7 +1,12 @@
 'use strict';
-const knownTypes=['png','jpeg','webp','gif','bmp','avif','psd','psp','raw'];
+const newTypes=['tiff','tga','ico'],codecTypes=['heic','jxl','jp2'];
+const knownTypes=['png','jpeg','webp','gif','bmp','avif','psd','psp','raw',...newTypes,...codecTypes];
 const standardTypes=knownTypes.slice(0,5);
-const fileTypes=new Set(saved('fileTypes',knownTypes.filter(f=>f!=='psp'&&f!=='raw')).filter(f=>knownTypes.includes(f)));
+const fileTypes=new Set(saved('fileTypes',knownTypes.filter(f=>f!=='psp'&&f!=='raw'&&!codecTypes.includes(f))).filter(f=>knownTypes.includes(f)));
+if(!saved('formatsExpanded',false)){
+  for(const f of newTypes)fileTypes.add(f);
+  put('fileTypes',[...fileTypes]);put('formatsExpanded',true);
+}
 let batchScope='',batchAnchor=null,batchIndices=new Set(),batchEntries=new Set();
 function batchHas(i){return batchScope===data?.id&&batchIndices.has(i);}
 function allItems(){const entries=Array.from($('folderEntries').children,b=>b.dataset.path);return [...entries.slice(0,folderCount),...data.visible.keys(),...entries.slice(folderCount)];}
@@ -16,13 +21,13 @@ function paintPicked(){
  $('compareSelected').disabled=batchIndices.size<2||batchEntries.size>0;
  updateMoveSelection();
  $('batchRename').disabled=!!data?.archive||batchEntries.size>0;
- const count=batchEntries.size+batchIndices.size;if(count>1)msg(count.toLocaleString()+loc(' items selected',' 項目を選択'));
+ updateStatus();
 }
 function focusPicked(key){
  if(key==null||!isPicked(key))key=batchIndices.values().next().value??batchEntries.values().next().value;
  const i=typeof key==='number'?key:-1;choose(i,{keepPicked:true});
  entrySelection=i<0&&key?$('folderEntries').querySelector('[data-path="'+CSS.escape(key)+'"]')?.entry||null:null;
- if(entrySelection){$('filename').textContent=entrySelection.name;msg(entrySelection.path);}else updateStatus();
+ if(entrySelection){$('filename').textContent=entrySelection.name;}
  paintPicked();
 }
 function pickItem(key,event={}){
@@ -87,19 +92,24 @@ async function reflectMoves(result){
     if(previous.result?.operation===result.id)return;
     for(const move of result.moves){
       const old=reviewKey(move.from),next=reviewKey(move.to),req=store.get(old);
-      req.onsuccess=()=>{if(req.result){store.put({...req.result,path:next,folder:folderKey(next)});if(!move.copy)store.delete(old);}else store.delete(next);};
+      req.onsuccess=()=>{if(req.result){store.put({...req.result,originalPath:move.to,basket:!move.copy&&req.result.basket,path:next,folder:folderKey(next)});if(!move.copy)store.delete(old);}else store.delete(next);};
     }
     store.put({path:marker,operation:result.id});
     };
     tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
   });
   await api.ackRename(result.id);
+  if(saved('basketCount',0))await updateBasketCount(await allReviews());
 }
 async function setupOrganize(){
-  for(const [i,f] of knownTypes.entries()){
+  const codecs=document.createElement('div');codecs.id='codecTypes';
+  const hint=document.createElement('small');
+  hint.textContent=loc('Requires a compatible Windows decoder. TIFF shows the first page.','次の3形式には対応するWindowsデコーダーが必要です。TIFFは先頭ページを表示します。');
+  $('extraTypes').parentElement.after(hint,codecs);
+  for(const f of knownTypes){
     const input=document.createElement('input');input.type='checkbox';input.id='type-'+f;
-    const label=document.createElement('label');label.title=f==='raw'?rawExtensions.join(', ').toUpperCase():'';label.append(input,f==='raw'?loc('Camera RAW (embedded JPEG + Exif)','カメラRAW（埋め込みJPEG・Exif）'):f==='psp'?'PSP (JPEG preview)':f==='webp'?'WebP':f.toUpperCase());
-    $(standardTypes.includes(f)?'standardTypes':'extraTypes').append(label);
+    const label=document.createElement('label');label.title=f==='raw'?rawExtensions.join(', ').toUpperCase():'';label.append(input,f==='raw'?loc('Camera RAW (embedded JPEG + Exif)','カメラRAW（埋め込みJPEG・Exif）'):f==='psp'?'PSP (JPEG preview)':formatLabel(f));
+    $(standardTypes.includes(f)?'standardTypes':codecTypes.includes(f)?'codecTypes':'extraTypes').append(label);
     input.onchange=()=>{if(input.checked)fileTypes.add(f);else fileTypes.delete(f);updateTypes().catch(failure);};
   }
   $('standardFormats').onchange=()=>{for(const f of standardTypes)if($('standardFormats').checked)fileTypes.add(f);else fileTypes.delete(f);updateTypes().catch(failure);};
@@ -144,10 +154,10 @@ function renderPage(){
   const root=$('renameRows');root.replaceChildren();
   const rows=draft?.rows||[];
   for(const r of rows.slice(page*100,page*100+100)){
-    const tr=document.createElement('tr');tr.classList.toggle('invalid',!!r.error);
+    const line=document.createElement('tr');line.classList.toggle('invalid',!!r.error);
     for(const s of [r.oldName,r.newName,localError(r.error)||(r.oldName===r.newName?tr('変更なし'):'')]){
-      const td=document.createElement('td');td.textContent=s;tr.append(td);
-    }root.append(tr);
+      const td=document.createElement('td');td.textContent=s;line.append(td);
+    }root.append(line);
   }
   $('renameTable').scrollTop=0;
   $('renamePager').hidden=rows.length<=100;
@@ -162,13 +172,16 @@ async function previewRename(){
   const template=$('renameMode').value==='template';$('templateFields').hidden=!template;$('replaceFields').hidden=template;
   const rows=candidates();if(!rows.length){$('renameStatus').textContent=tr('対象画像がありません');return;}
   try{
-    const result=await api.previewRename(data.sourceId,rows.map(r=>r.index),{mode:$('renameMode').value,template:$('renameTemplate').value,start:$('renameStart').value,find:$('renameFind').value,replace:$('renameReplace').value});
+    const pattern=$('renameTemplate').value;
+    const fields=template?await renameFields(rows,pattern,seq):undefined;
+    if(seq!==revision||!$('renameDialog').open)return;
+    const result=await api.previewRename(data.sourceId,rows.map(r=>r.index),{mode:$('renameMode').value,template:pattern,fields,start:$('renameStart').value,find:$('renameFind').value,replace:$('renameReplace').value});
     if(seq!==revision)return;
     draft=result;renderPage();
     const errors=result.rows.filter(r=>r.error).length,changes=result.rows.filter(r=>r.oldName!==r.newName).length;
     $('renameStatus').textContent=rows.length+tr(' 枚のうち ')+changes+tr(' 枚を変更')+(errors?tr(' ／ 要確認 ')+errors+tr(' 枚'):'');
     $('renameApply').disabled=!changes||!!errors;
-  }catch(e){if(seq===revision)$('renameStatus').textContent=e.message;}
+  }catch(e){if(seq===revision)$('renameStatus').textContent=workError(e);}
 }
 async function openRename(){
   if(!data||job)return msg(tr('処理の完了を待ってください'));
@@ -179,7 +192,13 @@ async function openRename(){
 }
 $('batchRename').onclick=openRename;$('renameCancel').onclick=()=>{if(!renaming)$('renameDialog').close();};
 $('renameDialog').addEventListener('cancel',e=>{if(renaming)e.preventDefault();});
-$('renameDialog').addEventListener('input',()=>{if(!renaming)void previewRename();});
+let renameTimer;
+$('renameDialog').addEventListener('input',()=>{
+  if(renaming)return;
+  clearTimeout(renameTimer);revision++;draft=null;$('renameApply').disabled=true;
+  renameTimer=setTimeout(()=>{if($('renameDialog').open)void previewRename()},170);
+});
+$('renameDialog').addEventListener('close',()=>{clearTimeout(renameTimer);revision++});
 $('renameApply').onclick=async()=>{
   if(!draft||renaming)return;
   renaming=true;

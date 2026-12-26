@@ -87,8 +87,13 @@ fn choose_download(owner: isize, uri: String, path: &mut PathBuf) -> bool {
         return false;
     }
     buffer[..suggested.len()].copy_from_slice(&suggested);
-    let filters = "Text (*.txt)\0*.txt\0\0".encode_utf16().collect::<Vec<_>>();
-    let extension = [116u16, 120, 116, 0];
+    let (filter, ext) = if path.extension().is_some_and(|s| s.eq_ignore_ascii_case("json")) {
+        ("JSON (*.json)\0*.json\0\0", "json\0")
+    } else {
+        ("Text (*.txt)\0*.txt\0\0", "txt\0")
+    };
+    let filters = filter.encode_utf16().collect::<Vec<_>>();
+    let extension = ext.encode_utf16().collect::<Vec<_>>();
     let mut dialog = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: HWND(owner as *mut _),
@@ -115,6 +120,12 @@ fn show_main(window: &Window, start_maximized: &mut bool) {
         window.set_maximized(true);
     }
     window.set_focus();
+}
+
+// WebViews sharing a user data directory must use the same startup options.
+fn web_builder<'a>(context: &'a mut WebContext, flags: &str) -> WebViewBuilder<'a> {
+    let builder = WebViewBuilder::new_with_web_context(context);
+    if flags.is_empty() { builder } else { builder.with_additional_browser_args(flags.to_owned()) }
 }
 
 pub fn run() -> Result<(), String> {
@@ -167,6 +178,10 @@ pub fn run() -> Result<(), String> {
     let io = workers(4);
     let ipc = workers(4);
     let providers = workers(2);
+    // Register before queueing so a new selection can cancel even a pending hash.
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let hashes = std::cell::RefCell::new(std::collections::HashMap::<String, std::sync::Weak<AtomicBool>>::new());
+
     let mut args = Vec::new();
     if prefs["rendererMode"] == "cpu" {
         args.push("--disable-gpu");
@@ -174,10 +189,8 @@ pub fn run() -> Result<(), String> {
     if prefs["outputColor"] == "srgb" {
         args.push("--force-color-profile=srgb");
     }
-    let mut builder = WebViewBuilder::new_with_web_context(&mut context);
-    if !args.is_empty() {
-        builder = builder.with_additional_browser_args(args.join(" "));
-    }
+    let flags = args.join(" ");
+    let builder = web_builder(&mut context, &flags);
     let browser_drop = Arc::new(Mutex::new(None));
     let incoming_drop = Arc::clone(&browser_drop);
     let web = builder
@@ -232,6 +245,30 @@ pub fn run() -> Result<(), String> {
             ) else {
                 return;
             };
+            if name == "cancelFileHash" {
+                if let Some(token) = args.first().and_then(Value::as_str) {
+                    if let Some(flag) = hashes.borrow_mut().remove(token).and_then(|w| w.upgrade()) {
+                        flag.store(true, Ordering::Relaxed);
+                    }
+                }
+                let _ = proxy.send_event(Action::Reply(id, Ok(Value::Null)));
+                return;
+            }
+            if name == "fileHash" {
+                let flag = Arc::new(AtomicBool::new(false));
+                if let Some(token) = args.get(1).and_then(Value::as_str) {
+                    let mut jobs = hashes.borrow_mut();
+                    jobs.retain(|_, w| w.strong_count() > 0);
+                    jobs.insert(token.to_owned(), Arc::downgrade(&flag));
+                }
+                let file = args.first().and_then(Value::as_str).unwrap_or_default().to_owned();
+                let reply = proxy.clone();
+                let _ = providers.send(Box::new(move || {
+                    let result = crate::models::file_hash(&file, &flag);
+                    let _ = reply.send_event(Action::Reply(id, result));
+                }));
+                return;
+            }
             if name == "launchFile" {
                 let _ = proxy.send_event(Action::Launch(id));
                 return;
@@ -256,7 +293,7 @@ pub fn run() -> Result<(), String> {
             let name = name.to_owned();
             let args = args.clone();
             let queue = match name.as_str() {
-                "providerJson" | "fileHash" | "localHint" | "modelCover" => &providers,
+                "providerJson" | "localHint" | "modelCover" => &providers,
                 _ => &ipc,
             };
             let _ = queue.send(Box::new(move || {
@@ -341,10 +378,10 @@ pub fn run() -> Result<(), String> {
             }
             Event::UserEvent(Action::Quick(file))=>{
                 quick_window.take();
-                if let Some(file)=file{quick_window=crate::quick::open(target,&mut context,&file).ok();}
+                if let Some(file)=file{quick_window=crate::quick::open(target,web_builder(&mut context,&flags),&file).ok();}
             }
             Event::UserEvent(Action::Compare(id,files))=>{
-                let result=compare::open(target,&mut context,files)
+                let result=compare::open(target,web_builder(&mut context,&flags),files)
                     .map(|window|{compare_window=Some(window); Value::Null});
                 let ok=result.is_ok();
                 let value=result.unwrap_or_else(Value::String);

@@ -3,7 +3,7 @@ const savedOptions=saved('options',{});
 const options=Object.assign({resume:true,homeDir:'',perDir:true,prefetch:true,retain:true,instant:true,hideCursor:true,defaultZoom:'fit',resizeMode:savedOptions.reduce===false?'both':'reduce',resetZoom:true,clickZoom:true,panSpeed:1,showZoomPixels:false,openViewFullscreen:false,wrapImages:false,autoLookup:true,modelDir:''},savedOptions);
 let systemHome='',lastLayout=null,sessionTimer;
 const folderSort=saved('folderSort',{}),collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
-for(const ext of ['PNG','JPEG','WebP','PSD','AVIF','GIF','BMP','PSP','RAW'])$('format').add(new Option(ext,ext.toLowerCase()));
+for(const ext of knownTypes)$('format').add(new Option(formatLabel(ext),ext));
 function criteria(){return {search:$('search').value,format:$('format').value,sort:$('sort').value,desc:$('direction').dataset.desc==='1',group:$('group').value,marked:$('markedOnly').checked,stars:$('starFilter').value,label:$('labelFilter').value,recursive:$('recursive').checked,min:$('minKB').value,max:$('maxKB').value};}
 function setCriteria(c){
   for(const [id,value] of Object.entries({search:c.search||'',starFilter:c.stars||'',labelFilter:c.label||'',format:fileTypes.has(c.format)?c.format:'',sort:c.sort||'created',group:c.group||'',minKB:c.min||'',maxKB:c.max||''}))$(id).value=value;
@@ -15,11 +15,12 @@ function rowStat(r,dir=data.dir){
   return {key:JSON.stringify([file.toLowerCase(),r.bytes,r.modified]),bytes:r.bytes,created:r.created,modified:r.modified};
 }
 function prepareCatalog(next,restore,search){
+  generationTools.resetSearchCache();
   const last=options.perDir?folderSort[next.dir.toLowerCase()]:saved('globalSort',null);
   setCriteria({...((restore)||{...last,recursive:$('recursive').checked}),search});
   data={...next,sourceId:next.id,all:next.rows.map((r,index)=>{
     const lower=r.name.toLowerCase();
-    return {...r,index,lower,key:reviewKey(next.dir+'\\'+r.name),ext:rawPattern.test(lower)?'raw':lower.split('.').pop().replace(/^jpg$/,'jpeg').replace(/^pspimage$/,'psp')};
+    return {...r,index,lower,key:reviewKey(next.dir+'\\'+r.name),ext:formatGroup(lower)};
   }),orderKey:null};
   project();
 }
@@ -39,7 +40,7 @@ function project(){
   const words=c.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const min=c.min===''?0:Number(c.min)*1024,max=c.max===''?Infinity:Number(c.max)*1024;
   data.visible=data.ordered.filter(r=>(!c.format||r.ext===c.format)&&r.bytes>=min&&r.bytes<=max&&reviewPasses(reviewOf(r),c)&&words.every(w=>r.lower.includes(w)));
-  drawFolderEntries();data.files=data.visible.map(r=>r.name);data.id=crypto.randomUUID();lastLayout=null;
+  drawFolderEntries();data.visibleBytes=0;data.files=data.visible.map(r=>{data.visibleBytes+=r.bytes||0;return r.name;});data.id=crypto.randomUUID();lastLayout=null;
 }
 function applyList({editedIndex=null,keepScroll=false}={}){
   if(!data)return;
@@ -141,23 +142,34 @@ function toggleMark(){
 $('direction').onclick=()=>{setDirection(!criteria().desc);changeSort();};
 for(const id of ['sort','group'])$(id).onchange=changeSort;
 for(const id of ['format','minKB','maxKB','markedOnly','starFilter','labelFilter'])$(id).addEventListener('input',applyList);
-const search=$('search'),searchHistoryPopup=$('quickSearchHistory'),searchHistorySizeInput=$('searchHistorySize');
-let searchHistorySize=saved('quickSearchHistorySize',5);
-let recentSearches=saved('quickSearchTerms',[]).slice(0,searchHistorySize);
+const search=$('search'),searchHistoryPopup=$('quickSearchHistory');
 let searchEdited=false;
-function storeRecentSearches(terms){
-  recentSearches=terms.slice(0,searchHistorySize);
-  put('quickSearchTerms',recentSearches);
-  $('clearSearchHistory').disabled=!recentSearches.length;
+const searchField=$('searchField'),genQuery=$('generationQuery');
+const scopes=[['file',loc('Filename','画像名')],['prompts',loc('Prompts','両方のプロンプト')],['positive',loc('Positive','ポジティブ')],['negative',loc('Negative','ネガティブ')],['Model','Model'],['LoRA','LoRA'],['Seed',loc('Seed','シード')],['settings',loc('Settings','生成設定')],['any',loc('All generation data','生成情報全体')]];
+for(const [id,text] of scopes)searchField.add(new Option(text,id));
+searchField.title=searchField.ariaLabel=loc('Search field','検索対象');
+genQuery.placeholder=loc('Search with Enter','Enterで検索');
+genQuery.ariaLabel=$('runGenQuery').title=loc('Search generation data in the current list','現在の一覧で生成情報を検索');
+function showSearchField(){
+  const file=searchField.value==='file';
+  // Do not leave a hidden filename filter in front of generation searches.
+  if(!file&&search.value){commitSearch();search.value='';applyList()}
+  search.hidden=!file;genQuery.hidden=$('runGenQuery').hidden=file;
+  searchField.title=searchField.selectedOptions[0].text;
+  (file?search:genQuery).focus();
 }
+searchField.onchange=showSearchField;
+function searchGeneration(){
+  if(!data?.visible.length)return msg(loc('No images in the current list.','現在の一覧に画像がありません。'));
+  generationTools.explore('promptSearch',{scope:searchField.value,text:genQuery.value.trim(),run:true});
+  if(!historyDesk.config.rememberQuery)genQuery.value='';
+}
+$('runGenQuery').onclick=searchGeneration;
+genQuery.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchGeneration()}};
 function commitSearch(){
   if(!searchEdited)return;
   searchEdited=false;
-  const term=search.value.trim();
-  if(term&&searchHistorySize>0){
-    const key=term.toLowerCase();
-    storeRecentSearches([term,...recentSearches.filter(value=>value.toLowerCase()!==key)]);
-  }
+  historyDesk.add('search',search.value.trim());
 }
 search.addEventListener('input',()=>{searchEdited=true;applyList();});
 search.addEventListener('blur',commitSearch);
@@ -167,27 +179,23 @@ search.addEventListener('keydown',e=>{
 searchHistoryPopup.addEventListener('beforetoggle',e=>{
   if(e.newState!=='open')return;
   searchHistoryPopup.replaceChildren();
-  for(const term of recentSearches){
-    searchHistoryPopup.append(button(term,()=>{
-      search.value=term;searchEdited=true;commitSearch();
-      searchHistoryPopup.hidePopover();applyList();search.focus();
+  const recent=historyDesk.recent('search');
+  for(const {text,scope='file'} of recent){
+    const prefix=scope==='file'?'':(scopes.find(([id])=>id===scope)?.[1]||scope)+' · ';
+    searchHistoryPopup.append(button(prefix+text,()=>{
+      searchHistoryPopup.hidePopover();searchField.value=scope;showSearchField();
+      if(scope!=='file'){genQuery.value=text;searchGeneration();return}
+      search.value=text;searchEdited=true;commitSearch();applyList();
     }));
   }
-  if(!recentSearches.length){
+  if(!recent.length){
     const empty=document.createElement('p');empty.textContent=tr('検索履歴はありません');searchHistoryPopup.append(empty);
   }
   const bounds=$('quickSearch').getBoundingClientRect();
   searchHistoryPopup.style.left=Math.max(4,Math.min(innerWidth-Math.min(300,innerWidth-8)-4,bounds.left))+'px';
   searchHistoryPopup.style.top=(bounds.bottom+3)+'px';
 });
-searchHistorySizeInput.value=searchHistorySize;
-searchHistorySizeInput.addEventListener('change',()=>{
-  const size=searchHistorySizeInput.valueAsNumber;
-  if(!Number.isSafeInteger(size)||size<0){searchHistorySizeInput.value=searchHistorySize;return;}
-  searchHistorySize=size;put('quickSearchHistorySize',size);storeRecentSearches(recentSearches);
-});
-$('clearSearchHistory').disabled=!recentSearches.length;
-$('clearSearchHistory').onclick=()=>{searchEdited=false;storeRecentSearches([]);};
+$('clearSearchHistory').onclick=()=>historyDesk.clearSearch();
 $('recursive').onchange=refreshFolder;$('refresh').onclick=refreshFolder;
 function closeMenu(){$('contextMenu').hidden=true;}
 $('listing').addEventListener('contextmenu',e=>{
@@ -200,15 +208,15 @@ $('listing').addEventListener('contextmenu',e=>{
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#contextMenu'))closeMenu();});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')closeMenu();
-  if($('renameDialog').open||$('prefs').open)return;
-  if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(viewing)exitView();$('search').focus();$('search').select();}
+  if(document.querySelector('dialog[open]'))return;
+  if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(viewing)exitView();const input=search.hidden?genQuery:search;input.focus();input.select();}
   if(e.key==='F5'){e.preventDefault();void refreshFolder();}
   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&!e.target.matches('input,select,textarea')){
 
     if(/^[0-5]$/.test(e.key))editSelected('rating',Number(e.key));
   }
 });
-function saveSession(){if(data && options.resume)put('session',snapshot());}
+function saveSession(){historyDesk.diskSession();}
 window.addEventListener('beforeunload',()=>{commitSearch();saveSession();});
 $('listing').addEventListener('scroll',()=>{clearTimeout(sessionTimer);sessionTimer=setTimeout(saveSession,350);});
 for(const [id,value] of Object.entries(options)){
@@ -223,7 +231,7 @@ for(const [id,value] of Object.entries(options)){
     }
   };
 }
-$('options').onclick=()=>{$('cacheLimit').disabled=true;$('applyLimit').disabled=true;$('prefs').showModal();void dbSummary().catch(failure).finally(()=>{$('cacheLimit').disabled=false;$('applyLimit').disabled=!!job;});};
+$('options').onclick=()=>{historyDesk.cacheInfo();$('cacheLimit').disabled=true;$('applyLimit').disabled=true;$('prefs').showModal();void dbSummary().catch(failure).finally(()=>{$('cacheLimit').disabled=false;$('applyLimit').disabled=!!job;});};
 for(const [pick,id] of [['pickHome','homeDir'],['pickModels','modelDir']])$(pick).onclick=async()=>{const path=await api.pick();if(path){$(id).value=path;$(id).onchange();}};
 start().catch(failure);
 setInterval(pollFolderChanges,250);

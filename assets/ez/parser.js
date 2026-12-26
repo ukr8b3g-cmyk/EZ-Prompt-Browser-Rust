@@ -4,8 +4,50 @@
     const utf16leDecoder = new TextDecoder("utf-16le", { fatal: false });
     const utf16beDecoder = new TextDecoder("utf-16be", { fatal: false });
 
+// Generation records exported by the batch worker, without changing the prompt string.
+// PNG retains standard text keys. Read the private records only at known container offsets.
+function exportedRecords(bytes){
+  const n=bytes.length,d=new DataView(bytes.buffer,bytes.byteOffset,n);
+  if(n<18)return;
+  const match=(i,s)=>i>=0&&i+s.length<=n&&ascii(bytes,i,s.length)===s;
+  let raw;
+  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[3]===254&&match(6,'EZPB1:')){
+    const parts=[];let size=0;
+    for(let at=2;at+10<=n&&bytes[at]===255&&bytes[at+1]===254&&match(at+4,'EZPB1:');){
+      const end=at+2+d.getUint16(at+2);
+      if(end<=at+10||end>n||(size+=end-at-10)>24*1024*1024)return;
+      parts.push(bytes.subarray(at+10,end));at=end;
+    }
+    raw=new Uint8Array(size);let offset=0;
+    for(const part of parts){raw.set(part,offset);offset+=part.length}
+  }else if(match(0,'RIFF')&&match(8,'WEBP')){
+    for(let i=12;i+8<=n;){
+      const len=d.getUint32(i+4,true);
+      if(match(i,'EZMD')){raw=bytes.subarray(i+8,i+8+len);break}
+      i+=8+len+(len&1);
+    }
+  }else if(match(0,'II')&&bytes[2]===42){
+    const base=d.getUint32(4,true);if(base+2>n)return;
+    for(let i=base+2,last=Math.min(n,i+12*d.getUint16(base,true));i+12<=last;i+=12){
+      if(d.getUint16(i,true)!==270)continue;
+      const pos=d.getUint32(i+8,true);
+      if(match(pos,'EZPB1:'))raw=bytes.subarray(pos+6,pos+d.getUint32(i+4,true)-1);
+      break;
+    }
+  }else if(match(0,'BM')&&match(n-6,'EZPB1:')){
+    const len=d.getUint32(n-10,true);
+    if(len<=n-10)raw=bytes.subarray(n-10-len,n-10);
+  }
+  if(!raw?.length||raw.length>24*1024*1024)return;
+  try{
+    const entries=JSON.parse(decoder.decode(raw));
+    if(Array.isArray(entries)&&entries.length&&entries.length<=128&&entries.every(r=>typeof r?.label==='string'&&typeof r.value==='string'))return entries;
+  }catch{}
+}
+
     function parseMetadata(bytes, file) {
-      const records = [];
+      const embedded = bytes[0]===137 ? undefined : exportedRecords(bytes);
+      const records = embedded || [];
       const detected = [];
       const type = detectType(bytes, file.name);
 
@@ -14,9 +56,19 @@
       if (type === "webp") parseWebp(bytes, records);
       if (type === "avif" || type === "heif" || type === "isobmff") parseIsoBmff(bytes, records);
 
-      addStringScan(bytes, records);
-      const normalized = normalizeRecords(records);
-      if (bytes.length > 16 * 1024 * 1024) normalized.warnings.push("Fallback text scan limited to the first and last 8 MiB; structured container metadata is still checked.");
+      // Only skip the recovery scan when a trusted container record is complete.
+      // A workflow reconstruction alone must not mask a saved execution graph.
+      let normalized = records.length ? normalizeRecords(records) : null;
+      const source = normalized?.provenance;
+      const complete = normalized?.positive && /(?:^|[,\r\n])\s*Seed:\s*[+-]?\d+(?=\s*(?:[,\r\n]|$))/i.test(normalized.settings);
+      const trusted = source?.kind === "saved-graph" ||
+        (source?.kind === "saved-parameters" && isTrustedA1111TextRecord({label: source.source}));
+      if (!embedded && (!complete || !trusted || normalized.warnings.length)) {
+        const count = records.length;
+        addStringScan(bytes, records);
+        if (!normalized || records.length !== count) normalized = normalizeRecords(records);
+        if (bytes.length > 16 * 1024 * 1024) normalized.warnings.push("Fallback text scan limited to the first and last 8 MiB; structured container metadata is still checked.");
+      }
 
       if (normalized.positive) detected.push("Positive");
       if (normalized.negative) detected.push("Negative");
@@ -77,6 +129,7 @@
         const start = offset + 4;
         const end = offset + 2 + length;
         if (length < 2 || end > bytes.length) break;
+        if(marker===0xfe&&ascii(bytes,start,6)==='EZPB1:'){offset=end;continue;}
         const segment = metadataPayload(bytes, start, end, records, "JPEG");
         if (!segment) { offset = end; continue; }
         const text = decodeMetadataText(segment);
@@ -354,7 +407,10 @@
           continue;
         }
         const parsed = tryJson(raw);
-        const clean = trimBinaryText(raw);
+        // A declared parameters record was already bounded by metadataText. The
+        // shorter recovery preview must not discard the tail containing the seed.
+        const trusted = isTrustedA1111TextRecord(record);
+        const clean = trusted ? cleanMetadataText(raw) : trimBinaryText(raw);
         if (/xmp/i.test(record.label) && !result.xmp) result.xmp = clean;
         if (/exif/i.test(record.label) && !result.exif) result.exif = clean;
         const addGraph = (graph) => {
@@ -389,8 +445,7 @@
         if (parsed?.prompt && !result.prompt) result.prompt = pretty(parsed.prompt);
         const skipRawExif = hasDecodedA1111 && isRawExifFallbackRecord(record);
         if (!graphFound && !skipRawExif && /(?:^|[\n\r\x00])(?:Negative prompt:|Steps:|Sampler:|CFG scale:|Seed:)/i.test(raw)) {
-          const trusted = isTrustedA1111TextRecord(record);
-          const split = splitA1111(raw, { preservePositiveStart: trusted });
+          const split = splitA1111(clean, { preservePositiveStart: trusted });
           if (!trusted && looksLikeBinaryJunk(split.positive)) split.positive = "";
           candidates.push({ ...split, a1111: clean, score: 400 + priority, index,
             provenance: { kind: "saved-parameters", source: record.label, encoding: record.encoding || null }, warnings: [] });
@@ -544,9 +599,19 @@
       else if (fallbackSettings.Steps != null) settings.Steps = fallbackSettings.Steps;
       if (isScalarValue(samplerInputs.cfg)) settings["CFG scale"] = samplerInputs.cfg;
       else if (fallbackSettings["CFG scale"] != null) settings["CFG scale"] = fallbackSettings["CFG scale"];
-      if (isScalarValue(samplerInputs.seed)) settings.Seed = samplerInputs.seed;
-      else if (isScalarValue(samplerInputs.noise_seed)) settings.Seed = samplerInputs.noise_seed;
-      else if (fallbackSettings.Seed != null) settings.Seed = fallbackSettings.Seed;
+      // Keep the existing main Seed field for copying. Label additional stages explicitly.
+      const seeds = [];
+      for (const [id, node] of samplerEntries) {
+        const inputs = node.inputs || {};
+        const noise = parseComfyReference(inputs.noise);
+        const seed = inputs.seed ?? inputs.noise_seed ?? (noise && graph[noise.nodeId]?.inputs?.noise_seed);
+        const value = resolveComfyScalarValue(graph, seed);
+        if (/^[+-]?\d+$/.test(String(value))) seeds.push([id, value]);
+      }
+      if (seeds.length) {
+        settings.Seed = seeds[0][1];
+        for (const [id, value] of seeds.slice(1)) settings['Seed (node ' + id + ')'] = value;
+      } else if (fallbackSettings.Seed != null) settings.Seed = fallbackSettings.Seed;
       if (isScalarValue(samplerInputs.sampler_name)) settings.Sampler = samplerInputs.sampler_name;
       else if (fallbackSettings.Sampler != null) settings.Sampler = fallbackSettings.Sampler;
       if (isScalarValue(samplerInputs.scheduler)) settings.Scheduler = samplerInputs.scheduler;
@@ -1063,29 +1128,21 @@
     }
 
     function splitA1111(text, { preservePositiveStart = false } = {}) {
-      const clean = trimBinaryText(text);
+      const clean = preservePositiveStart ? text : trimBinaryText(text);
       const preparePositive = (value) =>
-        preservePositiveStart ? trimBinaryText(value) : cleanPositive(value);
-      const negativeMarker = clean.search(/\bNegative prompt:\s*/i);
-      const stepsMarker = clean.search(/\bSteps:\s*/i);
-      if (negativeMarker !== -1) {
-        const negativeStart = clean.match(/\bNegative prompt:\s*/i).index;
-        const markerLength = clean.match(/\bNegative prompt:\s*/i)[0].length;
-        const settingsStart = stepsMarker !== -1 && stepsMarker > negativeStart ? stepsMarker : clean.length;
-        return {
-          positive: preparePositive(clean.slice(0, negativeStart)),
-          negative: clean.slice(negativeStart + markerLength, settingsStart).trim(),
-          settings: settingsStart < clean.length ? cleanSettings(clean.slice(settingsStart)) : "",
-        };
-      }
-      if (stepsMarker !== -1) {
-        return {
-          positive: preparePositive(clean.slice(0, stepsMarker)),
-          negative: "",
-          settings: cleanSettings(clean.slice(stepsMarker)),
-        };
-      }
-      return { positive: preparePositive(clean), negative: "", settings: "" };
+        preservePositiveStart ? value.trim() : cleanPositive(value);
+      const negative = /\bNegative prompt:[ \t]*/i.exec(clean);
+      const start = negative ? negative.index + negative[0].length : 0;
+      const tail = clean.slice(start);
+      // Prefer a settings line. Do not consume "Variation seed" or ordinary prompt text.
+      const marker = /^[ \t]*(?:Steps:\s*\d+|Seed:\s*[+-]?\d+[ \t]*(?:,|$)|Sampler:|CFG scale:)/im.exec(tail);
+      const inline = marker ? -1 : tail.search(/\bSteps:\s*\d+/i);
+      const end = marker ? start + marker.index : inline >= 0 ? start + inline : clean.length;
+      return {
+        positive: preparePositive(clean.slice(0, negative ? negative.index : end)),
+        negative: negative ? clean.slice(start, end).trim() : "",
+        settings: end < clean.length ? cleanSettings(clean.slice(end)) : "",
+      };
     }
 
     function findA1111Start(text, markerIndex) {
@@ -1144,15 +1201,16 @@
     }
 
     function cleanSettings(text) {
-      const clean = trimBinaryText(text);
-      const line = clean.split(/\r?\n/).find((item) => /\bSteps:\s*/i.test(item)) || clean;
-      const stops = [
-        line.search(/\s+[{[]\s*"/),
-        line.search(/\s+prompt:\s*[{[]/i),
-        line.search(/\s+"prompt"\s*:/i),
-        line.search(/\s+"workflow"\s*:/i),
-      ].filter((index) => index > 0);
-      return (stops.length ? line.slice(0, Math.min(...stops)) : line).trim();
+      const clean = cleanMetadataText(text);
+      const lines = clean.split(/[\r\n]+/);
+      const parts = [lines[0]];
+      for (const next of lines.slice(1)) {
+        if (!/^\s*(?:Seed|Steps|Sampler|Scheduler|CFG scale|Size|Model|Model hash|Lora hashes|VAE|Clip skip|Denoising strength|Variation seed):/i.test(next)) break;
+        parts.push(next.trim());
+      }
+      const line = parts.map((part, i) => i === parts.length - 1 ? part : part.replace(/,\s*$/, "")).join(", ");
+      const stop = line.search(/\s(?:[{[]\s*"|prompt:\s*[{[]|"(?:prompt|workflow)"\s*:)/i);
+      return (stop > 0 ? line.slice(0, stop) : line).trim();
     }
 
     function cleanPositive(text) {
@@ -1207,6 +1265,8 @@
 
     function detectType(bytes, name = "") {
       const lower = name.toLowerCase();
+      if (/\.tiff?$/.test(lower)) return "tiff";
+      if (lower.endsWith(".bmp")) return "bmp";
       if (lower.endsWith(".avif")) return "avif";
       if (lower.endsWith(".heif") || lower.endsWith(".heic")) return "heif";
       if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47])) return "png";
@@ -1248,7 +1308,7 @@
         // ComfyUI can store 64-bit seeds as JSON numbers, including in widget arrays.
         if (/\d{16,}/.test(text)) {
           return JSON.parse(text, function (key, value, context) {
-            if ((key === "seed" || key === "noise_seed" || Array.isArray(this)) &&
+            if ((key === "seed" || key === "noise_seed" || key === "value" || Array.isArray(this)) &&
                 typeof value === "number" && !Number.isSafeInteger(value) && /^-?\d+$/.test(context?.source)) {
               return context.source;
             }

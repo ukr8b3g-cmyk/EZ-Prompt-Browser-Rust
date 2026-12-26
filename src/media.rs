@@ -18,8 +18,8 @@ fn ext(p: &Path) -> String {
 }
 pub fn mime(p: &Path) -> &'static str {
     match ext(p).as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
+        "png" | "apng" => "image/png",
+        "jpg" | "jpeg" | "jpe" | "jfif" => "image/jpeg",
         "webp" => "image/webp",
         "gif" => "image/gif",
         "bmp" => "image/bmp",
@@ -304,8 +304,13 @@ pub fn color(p: &Path) -> R<Value> {
     Ok(json!("埋め込みICC"))
 }
 pub fn image(p: &Path, camera: bool) -> R<(String, Vec<u8>)> {
+    let extension = ext(p);
+    let kind = crate::browse::format_group(&extension);
+    if matches!(kind, "tiff" | "tga" | "heic" | "jxl" | "jp2") {
+        return crate::formats::preview(p, kind);
+    }
     let bytes = fs::read(p).map_err(|e| e.to_string())?;
-    match ext(p).as_str() {
+    match extension.as_str() {
         "psd" => psd(&bytes),
         "psp" | "pspimage" => Ok(("image/jpeg".into(), psp(&bytes)?)),
         _ if mime(p) == "application/octet-stream" => crate::raw::preview(&bytes, camera),

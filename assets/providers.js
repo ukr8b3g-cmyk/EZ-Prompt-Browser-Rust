@@ -1,7 +1,7 @@
 (() => {
 const basename=s=>String(s).split(/[\\/]/).pop();
 const hf='https://huggingface.co', civ='https://civitai.com';
-const inflight=new Map(),localIndexes=new Map();
+const inflight=new Map();
 function safeLink(s){
   try{const u=new URL(s);return u.protocol==='https:' && !u.username && !u.password && !u.port && ['huggingface.co','civitai.com'].includes(u.hostname)?u.href:'';}catch{return '';}
 }
@@ -20,10 +20,18 @@ async function json(url,signal){
   signal.throwIfAborted();return value;
 }
 const localHint=async(item,root)=>{const h=await window.ezModelCall('localHint',item,root);h.ref=repoRef(h.sourceRef);return h;};
-const fileHash=file=>window.ezModelCall('fileHash',file);
+async function fileHash(file,signal){
+  signal.throwIfAborted();
+  const token=crypto.randomUUID();
+  const cancel=()=>window.ezModelCall('cancelFileHash',token).catch(()=>{});
+  signal.addEventListener('abort',cancel,{once:true});
+  try{return await window.ezModelCall('fileHash',file,token);}
+  finally{signal.removeEventListener('abort',cancel);}
+}
 async function resolveItem(item,root,signal){
   signal.throwIfAborted();
-  let hint=await localHint(item,root);
+  let hint=root?await localHint(item,root):{};
+  signal.throwIfAborted();
   if(item.hash && hint.hash && !hint.hash.toLowerCase().startsWith(item.hash.toLowerCase()))hint={};
   const verified=hint.hash && (!item.hash || hint.hash.toLowerCase().startsWith(item.hash.toLowerCase()))?hint.hash:'';
   const hash=verified||item.hash||(!item.version&&!hint.version&&hint.file?await fileHash(hint.file,signal):'');

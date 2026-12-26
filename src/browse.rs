@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const FORMATS: &[&str] = &["png", "jpeg", "webp", "gif", "bmp", "avif", "psd", "psp"];
+const FORMATS: &[&str] = &["png", "jpeg", "webp", "gif", "bmp", "avif", "psd", "psp", "tiff", "tga", "ico", "heic", "jxl", "jp2"];
 const RAW: &[&str] = &[
     "dng", "cr2", "nef", "nrw", "arw", "sr2", "pef", "orf", "rw2", "rwl", "srw", "3fr", "erf",
     "kdc", "dcr", "mos", "iiq", "raf",
@@ -75,6 +75,7 @@ pub struct Browse {
     formats: HashSet<String>,
     active: Option<Listing>,
     rebuild: Option<Listing>,
+    collection: Option<Listing>,
     covers: HashMap<String, PathBuf>,
     next_id: u64,
 }
@@ -86,6 +87,7 @@ impl Default for Browse {
             formats: FORMATS.iter().map(|v| v.to_string()).collect(),
             active: None,
             rebuild: None,
+            collection: None,
             covers: HashMap::new(),
             next_id: 0,
         }
@@ -128,6 +130,7 @@ impl Browse {
         self.active
             .iter()
             .chain(self.rebuild.iter())
+            .chain(self.collection.iter())
             .find(|l| l.id == id)
     }
     pub fn cover(&self, key: &str) -> Option<PathBuf> {
@@ -137,9 +140,8 @@ impl Browse {
         self.active.as_ref().map(|l| l.path.as_path())
     }
     pub fn directory(&self, id: &str) -> Option<&Path> {
-        self.active
-            .as_ref()
-            .filter(|l| l.id == id && l.archive.is_none())
+        self.active.iter().chain(self.collection.iter())
+            .find(|l| l.id == id && l.archive.is_none())
             .map(|l| l.path.as_path())
     }
     pub fn archive_path(&self, id: &str) -> Option<&Path> {
@@ -215,7 +217,10 @@ impl Browse {
                     listing.rows.push(json!({"name":name,"bytes":meta.file_size(),"created":timestamp(meta.creation_time()),"modified":timestamp(meta.last_write_time())}));
                     listing.images.push(name);
                 } else if dir == root && meta.is_file() {
-                    listing.other.push(item(&path));
+                    let mut file = item(&path);
+                    file["bytes"] = json!(meta.file_size());
+                    file["modified"] = json!(timestamp(meta.last_write_time()));
+                    listing.other.push(file);
                 }
             }
         }
@@ -396,6 +401,7 @@ pub fn call(name: &str, args: &[Value], state: &mut Browse) -> Option<Result<Val
         name,
         "startup"
             | "launchFile"
+            | "collection"
             | "open"
             | "refreshChanged"
             | "children"
@@ -415,6 +421,28 @@ pub fn call(name: &str, args: &[Value], state: &mut Browse) -> Option<Result<Val
         match name {
             "startup" => Ok(json!({"home":pictures(),"favorites":favorites()})),
             "launchFile" => Ok(json!(state.startup_file.take())),
+            "collection" => {
+                // Keep cross-folder operations separate from the active Manage listing.
+                let mut group = Listing { id: state.id(), ..Default::default() };
+                let mut missing = Vec::new();
+                for value in args.first().and_then(Value::as_array).ok_or("Select images")? {
+                    let p = absolute(Some(value))?;
+                    let Ok(m) = fs::symlink_metadata(&p) else { missing.push(p); continue };
+                    if !m.is_file() || !state.accepts(&p) || m.file_attributes() & 0x400 != 0 {
+                        missing.push(p);
+                        continue;
+                    }
+                    if group.images.is_empty() {
+                        group.path = p.parent().ok_or("Missing parent")?.to_owned();
+                    }
+                    group.rows.push(json!({"index":group.images.len(),"path":p,"name":p.file_name().unwrap().to_string_lossy(),
+                        "bytes":m.file_size(),"created":timestamp(m.creation_time()),"modified":timestamp(m.last_write_time())}));
+                    group.images.push(p.to_string_lossy().into_owned());
+                }
+                let out = json!({"id":group.id,"rows":group.rows,"missing":missing});
+                state.collection = Some(group);
+                Ok(out)
+            }
             "open" => {
                 let path = absolute(args.first())?;
                 let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -876,7 +904,11 @@ mod comparison_tests {
 
 pub fn format_group(s: &str) -> &str {
     match s {
-        "jpg" => "jpeg",
+        "jpg" | "jpe" | "jfif" => "jpeg",
+        "tif" => "tiff",
+        "apng" => "png",
+        "heif" => "heic",
+        "j2k" | "jpf" => "jp2",
         "pspimage" => "psp",
         s if RAW.contains(&s) => "raw",
         s => s,

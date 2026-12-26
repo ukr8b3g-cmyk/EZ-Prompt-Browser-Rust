@@ -19,16 +19,17 @@ let scale=Math.min(280,Math.max(80,Number(saved('thumbnailSize',150))||150));
 let propVisible=saved('properties',true);
 const expanded=new Set(), childrenCache=new Map();
 let roots=null;
-const msg=text=>{$('status').textContent=text;};
+const msg=text=>showNotice(text);
 function failure(err){msg(localError(String(err.message||err).replace(/^.*?Error: /,'')));}
 function imgURL(i){return '/image/'+data.sourceId+'/'+data.visible[i].index;}
 function showProperties(){
   $('properties').hidden=!propVisible;
   $('props').setAttribute('aria-pressed',String(propVisible));
+  scheduleHistogram();
 }
 function snapshot(){
   const index=selected;
-  return {dir:data?.dir,index,name:data?.files[index],entryPath:entrySelection?.path,top:viewing?focusBeforeView.top:$('listing').scrollTop,criteria:criteria()};
+  return {time:Date.now(),dir:data?.dir,index,name:data?.files[index],entryPath:entrySelection?.path,top:viewing?focusBeforeView.top:$('listing').scrollTop,criteria:criteria()};
 }
 async function openPath(path,{at=null,restore=null,refresh=false}={}){
   if(!path)return;
@@ -44,16 +45,16 @@ async function openPath(path,{at=null,restore=null,refresh=false}={}){
     const next=await api.open(path,recursive,refresh);
     if(!next || gen!==opening)return;
     next.reviews=await readSelections(next.dir,recursive);if(gen!==opening)return;
-    if(old && cursor>=0)history[cursor]=old;
+    if(old && cursor>=0)history[cursor]={...old,time:history[cursor]?.time||old.time};
     if(at!==null)cursor=at;
-    else if(!old || !comparePath(old.dir,next.dir)) {history.splice(cursor+1);history.push({dir:next.dir});cursor=history.length-1;}
+    else if(!old || !comparePath(old.dir,next.dir)) {history.splice(cursor+1);history.push({dir:next.dir,time:Date.now()});cursor=history.length-1;}
     else if(!next.focus && !restore)restore=old;
     if(full)void api.fullscreen(false);
     stopSlides();viewing=false;drawFilmstrip();focusBeforeView=null;setModeChrome();clearLarge();
     const search=old?$('search').value:(targetCriteria?.search||'');
     prepareCatalog(next,targetCriteria,next.focus&&!search.toLowerCase().trim().split(/\s+/).every(w=>next.focus.toLowerCase().includes(w))?'':search);restoreThumbSize(next.dir);selected=-1;metaCache.clear();stats.clear();clearThumbs();
     $('space').replaceChildren();tiles.clear();$('address').value=next.dir;
-    put('lastDir',next.dir);
+    historyDesk.nextFolder();historyDesk.syncNav();put('lastDir',next.dir);
     $('back').disabled=cursor<=0;$('forward').disabled=cursor>=history.length-1;$('up').disabled=comparePath(next.parent,next.dir);
     $('view').disabled=!data.files.length;
     $('empty').textContent=data.files.length||$('folderEntries').childElementCount?'':tr('このフォルダーに表示できる画像はありません');
@@ -70,19 +71,16 @@ async function openPath(path,{at=null,restore=null,refresh=false}={}){
     updateStatus();void renderSide(true);
     if(next.focus||restore?.name)reveal(selected);$('listing').focus({preventScroll:true});
   }catch(e){if(gen===opening){if(data)$('address').value=data.dir;failure(e);}}
-  finally{if(gen===opening)openingFolder=false;}
+  finally{
+    if(gen===opening){
+      openingFolder=false;
+      if($('notice').textContent===tr('フォルダーを読み込み中…'))msg('');
+    }
+  }
 }
 function historyMove(delta){
   const i=cursor+delta;
   if(history[i])void openPath(history[i].dir,{at:i,restore:history[i]});
-}
-function updateStatus(){
-  if(!data)return;
-  const count=!viewing&&batchScope===data.id?batchIndices.size+batchEntries.size:0;
-  if(count>1){msg(count.toLocaleString()+loc(' items selected',' 項目を選択'));return;}
-  const r=data.visible[selected],dim=$('dim')?.textContent;
-  const extra=r?'　｜　'+[dim==='…'?'':dim,r.ext.toUpperCase(),r.bytes.toLocaleString(language)+' B'].filter(Boolean).join('　'):'';
-  msg(data.files.length.toLocaleString()+tr(' 枚')+(selected>=0?'　｜　'+(selected+1).toLocaleString()+' / '+data.files.length.toLocaleString()+'　'+data.files[selected]:'')+extra);
 }
 function clearThumbs(){
   for(const v of thumbs.values())if(v.src)URL.revokeObjectURL(v.src);
@@ -223,20 +221,22 @@ function seedFromSettings(settings){
   return settings?.match(/(?:^|[,\r\n])\s*Seed\s*:\s*([+-]?\d+)(?=\s*(?:[,\r\n]|$))/i)?.[1]||'';
 }
 let positiveCopy='',seedCopy='',bboxPrompt='',promptMetaLoading=false,pendingPromptMenu=null;
+let currentDepth=null;
 function renderMeta(m={}){
+  // Status follows the current selection even when retaining metadata is disabled.
+  currentDepth=m.depth??null;
   promptMetaLoading=Boolean(m.loading);
   const openViewer=$('generationOpen');
   openViewer.textContent=loc('Prompt Viewer','プロンプトビューアー');
   openViewer.disabled=!m.summary;
   openViewer.onclick=m.summary?()=>openGenerationPanel(m,data.files[selected]):null;
   renderDetails(m);displayResources(m.resources||[]);
+  updateStatus();
   const kind=m.provenance?.kind||'';
   $('modelSource').textContent=kind.includes('workflow')?tr('保存ワークフローから復元'):kind==='saved-parameters'?tr('画像に保存された生成設定'):kind?tr('画像に保存された実行時入力'):'';
   bboxPrompt=m.bbox?.length?BBoxView.promptText(m.bbox):'';
-  const savedInputs=(m.bbox||[]).flatMap(({layout})=>[
-    layout.scene,layout.background,...layout.boxes.flatMap(box=>[box.text,box.external?.text])
-  ]).filter(value=>typeof value==='string'&&value.trim());
-  const savedPrompt=m.positive||[...new Set(savedInputs)].join('\n\n');
+  const savedPrompt=mainPrompt(m);
+  generationTools.propertyParams(m.settings||'');
   positiveCopy=savedPrompt;
   seedCopy=seedFromSettings(m.settings);
   $('quickPrompt').disabled=!positiveCopy;
@@ -295,16 +295,17 @@ function choose(index,{reveal:scroll=false,keepPicked=false,viewStep=0}={}){
   clearTimeout(colorTimer);clearTimeout(metaTimer);
   if(metaBusy){metadataWorker?.terminate();metadataWorker=null;metaBusy=false;}
   const v=++selectionVersion;
+  scheduleHistogram();
   $('filename').textContent=data.files[index]||'';$('facts').replaceChildren();
   const cachedMeta=metaCache.get(index);
   if(!cachedMeta)renderMeta({loading:index>=0});
   showBrowsePreview();
-  if(index<0){clearLarge();paintPicked();return;}
+  if(index<0){clearLarge();paintPicked();updateStatus();return;}
   fact(tr('画像サイズ'),'…','dim');showDimensions();showColor(data.visible[index],v);$('properties').scrollTop=0;
   info(index).then(s=>{
     if(v!==selectionVersion)return;
     fact(tr('容量'),new Intl.NumberFormat(language,{maximumFractionDigits:1}).format(s.bytes/1024)+' KB');
-    fact(tr('作成'),new Date(s.created).toLocaleString(language));fact(tr('更新'),new Date(s.modified).toLocaleString(language));
+    fact(tr('作成'),new Date(s.created).toLocaleString(language));fact(loc('Modified','更新日時'),new Date(s.modified).toLocaleString(language));
   }).catch(()=>{});
   if(/\.psp(image)?$/i.test(data.files[index]))renderMeta({error:tr('PSP 埋め込みJPEGプレビュー')});
   else if(/\.psd$/i.test(data.files[index]))renderMeta({error:tr('PSD は画像プレビューのみ対応しています')});
@@ -315,10 +316,11 @@ function choose(index,{reveal:scroll=false,keepPicked=false,viewStep=0}={}){
     const done=m=>{
       if(metadataWorker!==worker||v!==selectionVersion)return;
       metaBusy=false;worker.onmessage=null;worker.onerror=null;
-      if(viewing&&!m.error){
+      if(!m.error){
+        // Reuse the loaded parser for a short burst of selections in either mode.
         metaIdleTimer=setTimeout(()=>{worker.terminate();if(metadataWorker===worker)metadataWorker=null;},1500);
+        generationTools.cacheViewer(index,m);
       }else{worker.terminate();metadataWorker=null;}
-      if(!m.error){if(metaCache.size>=12)metaCache.delete(metaCache.keys().next().value);metaCache.set(index,m);}
       renderMeta(m);
     };
     worker.onmessage=e=>done(e.data);worker.onerror=()=>done({error:tr('生成情報を読み込めませんでした')});
@@ -337,7 +339,7 @@ function enterView(){
   if(folderRefresh){void folderRefresh.then(enterView);return;}
   if(viewing||selected<0)return;
   focusBeforeView={index:selected,top:$('listing').scrollTop};
-  viewing=true;setModeChrome();loadLarge();drawFilmstrip();showBrowsePreview();$('stage').focus();
+  viewing=true;setModeChrome();scheduleHistogram();loadLarge();drawFilmstrip();showBrowsePreview();$('stage').focus();
   if(options.openViewFullscreen)setFullscreen(true);
 }
 function exitView(){
@@ -347,7 +349,7 @@ function exitView(){
   stopSlides();viewing=false;drawFilmstrip();setModeChrome();clearLarge();draw();
   $('listing').scrollTop=restore.top;draw();choose(selected,{reveal:true});$('listing').focus({preventScroll:true});
 }
-function reflectFullscreen(value){full=value;cursorMovement();document.body.classList.toggle('full',value);$('full').textContent=value?tr('全画面を解除'):tr('全画面');}
+function reflectFullscreen(value){full=value;cursorMovement();document.body.classList.toggle('full',value);scheduleHistogram();$('full').textContent=value?tr('全画面を解除'):tr('全画面');}
 function setFullscreen(value){if(!viewing)return;reflectFullscreen(value);void api.fullscreen(value).catch(failure);}
 function step(n){
   if(selected<0)return;
@@ -363,7 +365,7 @@ function addRow(parent,item,tree=false,depth=0,gen=sideVersion){
       void renderSide();
     },item.name+tr(' のサブフォルダー'));exp.className='expander';exp.setAttribute('aria-expanded',String(expanded.has(item.path.toLowerCase())));row.append(exp);
   }
-  const link=button('',async()=>{if(await api.isDir(item.path)||(fileTypes.has('raw')&&rawPattern.test(item.path))||/\.(webp|avif|gif|pspimage|psp|psd|jpe?g|png|bmp|zip|rar)$/i.test(item.path)){await openPath(item.path);if(comparePath(data?.dir,item.path))$('sidebody').querySelector('.sideLink[data-path="'+CSS.escape(item.path)+'"]')?.focus({preventScroll:true});}else await api.showFile(item.path);},item.path);link.className='sideLink';link.dataset.path=item.path;
+  const link=button('',async()=>{if(await api.isDir(item.path)||(fileTypes.has('raw')&&rawPattern.test(item.path))||/\.(webp|avif|gif|pspimage|psp|psd|jpe?g|jpe|jfif|a?png|bmp|tiff?|ico|tga|heic|heif|jxl|jp2|j2k|jpf|zip|rar)$/i.test(item.path)){await openPath(item.path);if(comparePath(data?.dir,item.path))$('sidebody').querySelector('.sideLink[data-path="'+CSS.escape(item.path)+'"]')?.focus({preventScroll:true});}else await api.showFile(item.path);},item.path);link.className='sideLink';link.dataset.path=item.path;
   link.oncontextmenu=e=>{e.preventDefault();link.focus();void sidebarMenu(item.path,e).catch(failure);};link.classList.toggle('active',comparePath(data?.dir,item.path));
   const icon=document.createElement('span');icon.className='folderIcon';icon.textContent='▰';link.append(icon,document.createTextNode(item.name));row.append(link);parent.append(row);
   if(!tree){
@@ -467,8 +469,23 @@ $('home').onclick=()=>openPath(home);$('back').onclick=()=>historyMove(-1);$('fo
 $('up').onclick=()=>data&&openPath(data.parent);$('pick').onclick=async()=>openPath(await api.pick());
 $('addressForm').onsubmit=e=>{e.preventDefault();void openPath($('address').value.trim());};
 $('props').onclick=()=>{propVisible=!propVisible;put('properties',propVisible);showProperties();scheduleDraw();};
-async function copyText(value){
-  try{await api.copyText(value);msg(tr('コピーしました'));}
+function currentOrigin(kind){
+  const source=historyDesk.origin();
+  if(source&&kind==='positive'&&seedCopy)source.seed=seedCopy;
+  return source;
+}
+async function copyText(value,kind,origin=kind?currentOrigin(kind):null){
+  const source=document.activeElement;
+  try{
+    await api.copyText(value);
+    const notice=kind&&historyDesk.record(kind,value,origin);
+    msg(notice||tr('コピーしました'));
+    if(source?.matches('dialog[open] button')){
+      source.classList.add('genCopied');
+      setTimeout(()=>source.classList.remove('genCopied'),900);
+    }
+    return true;
+  }
   catch(e){failure(e);}
 }
 function setPromptCopyIcon(button,run,label){
@@ -479,21 +496,22 @@ function setPromptCopyIcon(button,run,label){
 }
 function runPromptMenuAction(id){
   if(promptMetaLoading){pendingPromptMenu={id,version:selectionVersion};return;}
-  if(id==='copyPrompt'&&positiveCopy)return copyText(positiveCopy);
+  if(id==='partialPrompt'&&(positiveCopy||$('negative').textContent))return generationTools.partial(positiveCopy,$('negative').textContent);
+  if(id==='copyPrompt'&&positiveCopy)return copyText(positiveCopy,'positive');
   if(id==='copySeed'){
-    if(seedCopy)return copyText(seedCopy);
+    if(seedCopy)return copyText(seedCopy,'Seed');
     return msg(loc('No seed found','シードがありません'));
   }
   if(id==='promptView'&&!$('generationOpen').disabled)return $('generationOpen').click();
   msg(loc('No saved prompt information','保存されたプロンプト情報はありません'));
 }
-$('quickPrompt').onclick=()=>copyText(positiveCopy);
-$('quickSeed').onclick=()=>copyText(seedCopy);
-setPromptCopyIcon($('copy'),()=>copyText(positiveCopy));
-setPromptCopyIcon($('copyNeg'),()=>copyText($('negative').textContent));
-$('copyBBoxPrompt').onclick=()=>copyText(bboxPrompt);
-$('copyBBoxData').onclick=()=>copyText(bboxCopies[0]||'');
-$('bbox').onclick=e=>{const b=e.target.closest('[data-bbox-copy]');if(b)void copyText(bboxCopies[Number(b.dataset.bboxCopy)]||'');};
+$('quickPrompt').onclick=()=>copyText(positiveCopy,'positive');
+$('quickSeed').onclick=()=>copyText(seedCopy,'Seed');
+setPromptCopyIcon($('copy'),()=>copyText(positiveCopy,'positive'));
+setPromptCopyIcon($('copyNeg'),()=>copyText($('negative').textContent,'negative'));
+$('copyBBoxPrompt').onclick=()=>copyText(bboxPrompt,'BBox');
+$('copyBBoxData').onclick=()=>copyText(bboxCopies[0]||'','BBox');
+$('bbox').onclick=e=>{const b=e.target.closest('[data-bbox-copy]');if(b)void copyText(bboxCopies[Number(b.dataset.bboxCopy)]||'','BBox');};
 $('smaller').onclick=()=>resizeThumb(scale-10);$('larger').onclick=()=>resizeThumb(scale+10);
 $('size').oninput=e=>resizeThumb(e.target.value);
 $('listing').addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();resizeThumb(scale+(e.deltaY<0?10:-10));}},{passive:false});
@@ -548,11 +566,12 @@ api.onBrowserDrop(async ({token,x,y})=>{
 });
 api.onFullscreen(reflectFullscreen);
 async function start(){
-  await setupOrganize();await setupDisplay();await setupCommands();
+  await historyDesk.init();await setupOrganize();await setupDisplay();await setupCommands();
   resizeThumb(scale);showProperties();
   const initial=await api.startup();systemHome=initial.home;home=options.homeDir||systemHome;imported=sortSideItems(initial.favorites);
   await renderSide();
   const session=options.resume?saved('session',null):null;
+  if(session?.criteria&&!historyDesk.canRestore(session.criteria.search))session.criteria.search='';
   const launch=await api.launchFile();const last=launch||(options.resume?(session?.dir||saved('lastDir',home)):home);
   await openPath(last,{restore:launch?null:session});if(launch&&data?.focus)enterView();
   if(!data && !comparePath(last,home))await openPath(home);
@@ -592,11 +611,19 @@ function openGenerationPanel(meta,name){
     return setPromptCopyIcon(b,run,label);
   };
   const copyAll=icon(titleRow,loc('Copy all metadata','全メタデータをコピー'),
-    ()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n')));
+    ()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n'),'all'));
   button(header,loc('Close','閉じる'),()=>dialog.close());
   const quick=row(dialog,'promptQuickActions');
-  const copyPrompt=button(quick,tr('プロンプトをコピー'),()=>copyText(plain('positive')));
-  const copySeed=button(quick,tr('シードをコピー'),()=>copyText(seedFromSettings(plain('settings'))));
+  function viewerCopy(k){
+    const origin=historyDesk.origin();
+    if(origin&&k==='positive')origin.seed=seedFromSettings(plain('settings'));
+    return copyText(plain(k),k,origin);
+  }
+  const copyPrompt=button(quick,tr('プロンプトをコピー'),()=>viewerCopy('positive'));
+  const copySeed=button(quick,tr('シードをコピー'),()=>copyText(seedFromSettings(plain('settings')),'Seed'));
+  const part=button(quick,loc('Copy part…','部分コピー…'),()=>generationTools.partial(plain('positive'),plain('negative')));
+  button(quick,loc('History','コピー履歴'),()=>generationTools.run('copyHistory'));
+  if(meta.resources?.length)showDialogResources(dialog,meta.resources);
   const summary=section(loc('Summary','概要'));
   const dl=el('dl',summary);
   const fact=(key,value)=>{el('dt',dl,key);el('dd',dl,value);};
@@ -621,7 +648,7 @@ function openGenerationPanel(meta,name){
   const els={removeDuplicates:checkbox(loc('Remove duplicates','重複を削除')),removeUnderscores:checkbox(loc('Replace underscores','アンダースコアを空白化'))};
   let formatted=false,editing=false;
   const fields=[];
-  const draft={positive:meta.positive||'',negative:meta.negative||'',settings:meta.settings||''};
+  const draft={positive:mainPrompt(meta),negative:meta.negative||'',settings:meta.settings||''};
   const value=k=>formatted&&k!=='settings'?formatPromptText(draft[k]):draft[k];
   const plain=k=>fields.find(f=>f.key===k).editor.value;
   button(tools,loc('Format prompt','プロンプト整形'),()=>{formatted=true;render();});
@@ -642,11 +669,14 @@ function openGenerationPanel(meta,name){
     ['settings',loc('Other metadata','その他メタデータ'),loc('Copy generation settings','生成設定をコピー')]
   ]){
     const box=section(label);box.className='promptCopyDetails';
-    const copy=icon(box,copyLabel,()=>copyText(plain(key)));
+    const copy=icon(box,copyLabel,()=>viewerCopy(key));
     const chips=key==='settings'?row(box,'chips'):null;
     const body=el('pre',box),editor=el('textarea',box);
     editor.setAttribute('aria-label',label);editor.spellcheck=false;
-    editor.oninput=()=>{draft[key]=editor.value;updateCopyStates();};
+    editor.oninput=()=>{
+      draft[key]=editor.value;updateCopyStates();
+      if(chips)generationTools.params(chips,editor.value);
+    };
     fields.push({key,body,editor,chips,copy});
   }
   function render(){
@@ -654,13 +684,14 @@ function openGenerationPanel(meta,name){
       const text=value(key);
       body.textContent=text||'—';editor.value=text;
       body.hidden=editing;editor.hidden=!editing;
-      if(chips){chips.replaceChildren();for(const [k,v] of parseSettings(text))el('span',chips,k+': '+v);}
+      if(chips)generationTools.params(chips,text);
     }
     updateCopyStates();
   }
   function updateCopyStates(){
     for(const {editor,copy} of fields)copy.disabled=!editor.value.trim();
     copyPrompt.disabled=!plain('positive').trim();
+    part.disabled=copyPrompt.disabled&&!plain('negative').trim();
     const seed=seedFromSettings(plain('settings'));
     copySeed.disabled=!seed;
     copySeed.title=seed?'Seed: '+seed:loc('No seed found','シードがありません');
@@ -706,6 +737,12 @@ function openGenerationPanel(meta,name){
       if (!isTagBasedLine(trimmed, totalNonEmpty)) return original;
 
       let working = trimmed;
+      // Protect network names, paths and weights from tag formatting.
+      const networks = [];
+      working = working.replace(/<[^<>\n]+:[^<>\n]+>/g, token => {
+        networks.push(token);
+        return "\u0000" + (networks.length - 1) + "\u0000";
+      });
       if (els.removeUnderscores.checked) working = working.replace(/_/g, " ");
       working = working
         .replace(/\s+/g, " ")
@@ -739,7 +776,7 @@ function openGenerationPanel(meta,name){
       if (!working) return "";
       if (index < totalNonEmpty) working = working.replace(/,+$/g, "") + ",";
       else working = working.replace(/,+$/g, "");
-      return working;
+      return working.replace(/\u0000(\d+)\u0000/g, (token, n) => networks[n] ?? token);
     }
 
     function containsDoubleByteText(text) {
@@ -760,19 +797,7 @@ function openGenerationPanel(meta,name){
       return false;
     }
 
-    function parseSettings(settings) {
-      if (!settings || /\(settings not found\)/i.test(settings)) return [];
-      const wanted = new Set(["Model Family", "Model", "Text Encoder", "VAE", "Active LoRA", "Steps", "Sampler", "Scheduler", "CFG scale", "Seed", "Denoise", "Size", "Model hash", "Clip skip", "RNG"]);
-      const pairs = [];
-      for (const part of settings.split(",")) {
-        const match = part.trim().match(/^([^:]+):\s*(.+)$/);
-        if (!match) continue;
-        const key = match[1].trim();
-        const value = match[2].trim();
-        if (wanted.has(key)) pairs.push([key.toUpperCase().replace(/\s+/g, ""), value]);
-      }
-      return pairs;
-    }
+
 
 
 }

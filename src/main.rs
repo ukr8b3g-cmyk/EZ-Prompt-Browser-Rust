@@ -4,6 +4,7 @@ mod catalog;
 mod file_icon;
 mod host;
 mod media;
+mod formats;
 mod models;
 mod ops;
 mod quick;
@@ -231,6 +232,9 @@ pub fn resource(input: &str) -> (u16, String, Vec<u8>) {
                 .unwrap()
                 .file(id, i.parse().map_err(|_| "Invalid index")?)
                 .ok_or("Stale listing")?;
+            if query == "metadata" {
+                return fs::read(f).map(|b| ("application/octet-stream".into(),b)).map_err(|e| e.to_string());
+            }
             return media::image(&f, query == "camera");
         }
         if let Some(tok) = key.strip_prefix("cover/") {

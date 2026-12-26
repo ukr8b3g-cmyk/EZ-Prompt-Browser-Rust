@@ -1,4 +1,5 @@
 use crate::browse::Browse;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
@@ -24,12 +25,13 @@ use windows::{
         System::{
             Com::{CoCreateInstance, IDataObject, CLSCTX_INPROC_SERVER},
             DataExchange::{
-                CloseClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
+                CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+                RegisterClipboardFormatW,
             },
             Memory::{GlobalLock, GlobalSize, GlobalUnlock},
             Ole::{
-                OleInitialize, OleUninitialize, CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_LINK,
-                DROPEFFECT_MOVE,
+                OleInitialize, OleUninitialize, CF_BITMAP, CF_DIB, CF_DIBV5, CF_HDROP,
+                DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE,
             },
         },
         UI::{
@@ -185,7 +187,7 @@ fn picker(owner: isize, mode: &str, default: &str) -> Out<Option<String>> {
       $d=[Windows.Forms.OpenFileDialog]::new()
       if($r.mode -eq 'editor'){$d.Filter='Windows application (*.exe)|*.exe'}
       elseif($r.mode -eq 'background'){$d.Filter='Images|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif'}
-      else{$d.Filter='Images and archives|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.psd;*.psp;*.pspimage;*.avif;*.zip;*.rar|All files|*.*'}
+      else{$d.Filter='Images and archives|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.psd;*.psp;*.pspimage;*.avif;*.tif;*.tiff;*.ico;*.tga;*.heic;*.heif;*.jxl;*.jp2;*.j2k;*.jpf;*.jfif;*.jpe;*.apng;*.zip;*.rar|All files|*.*'}
     }
     try{if($d.ShowDialog($dialogOwner) -eq 'OK'){if($r.mode -eq 'folder'){$d.SelectedPath}else{$d.FileName}}}finally{$d.Dispose()}
     "#;
@@ -712,9 +714,13 @@ fn associate(types: &Value) -> Out<()> {
                 "dng", "cr2", "nef", "nrw", "arw", "sr2", "pef", "orf", "rw2", "rwl", "srw", "3fr",
                 "erf", "kdc", "dcr", "mos", "iiq", "raf",
             ]),
-            "jpeg" => extensions.extend(["jpg", "jpeg"]),
+            "jpeg" => extensions.extend(["jpg", "jpeg", "jpe", "jfif"]),
+            "png" => extensions.extend(["png", "apng"]),
+            "tiff" => extensions.extend(["tif", "tiff"]),
+            "heic" => extensions.extend(["heic", "heif"]),
+            "jp2" => extensions.extend(["jp2", "j2k", "jpf"]),
             "psp" => extensions.extend(["psp", "pspimage"]),
-            "png" | "webp" | "gif" | "bmp" | "avif" | "psd" => {
+            "ico" | "tga" | "jxl" | "webp" | "gif" | "bmp" | "avif" | "psd" => {
                 extensions.insert(ext);
             }
             _ => return Err("Unsupported file format".into()),
@@ -745,7 +751,7 @@ impl Drop for ClipboardGuard {
     }
 }
 
-fn clipboard_files() -> Out<(&'static str, Vec<PathBuf>)> {
+fn open_clipboard() -> Out<ClipboardGuard> {
     let mut opened = unsafe { OpenClipboard(None) };
     for _ in 0..5 {
         if opened.is_ok() {
@@ -755,7 +761,14 @@ fn clipboard_files() -> Out<(&'static str, Vec<PathBuf>)> {
         opened = unsafe { OpenClipboard(None) };
     }
     opened.map_err(error)?;
-    let _clipboard = ClipboardGuard;
+    Ok(ClipboardGuard)
+}
+
+fn clipboard_files() -> Out<Option<(&'static str, Vec<PathBuf>)>> {
+    let _clipboard = open_clipboard()?;
+    if unsafe { IsClipboardFormatAvailable(u32::from(CF_HDROP.0)) }.is_err() {
+        return Ok(None);
+    }
     let drop = HDROP(
         unsafe { GetClipboardData(u32::from(CF_HDROP.0)) }
             .map_err(|_| "No files on clipboard")?
@@ -792,7 +805,61 @@ fn clipboard_files() -> Out<(&'static str, Vec<PathBuf>)> {
             }
         }
     }
-    Ok((mode, paths))
+    Ok(Some((mode, paths)))
+}
+
+fn no_clipboard_content() -> String {
+    localized(
+        "No files or images on the clipboard.",
+        "クリップボードにファイルや画像がありません。",
+    )
+    .into()
+}
+
+fn clipboard_png() -> Out<Vec<u8>> {
+    {
+        let _clipboard = open_clipboard()?;
+        let png = unsafe { RegisterClipboardFormatW(w!("PNG")) };
+        if png != 0 {
+            if let Ok(handle) = unsafe { GetClipboardData(png) } {
+                let global = HGLOBAL(handle.0);
+                let size = unsafe { GlobalSize(global) };
+                if (8..=isize::MAX as usize).contains(&size) {
+                    let buffer = unsafe { GlobalLock(global) };
+                    if !buffer.is_null() {
+                        let bytes = unsafe { std::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+                        let png = bytes.starts_with(b"\x89PNG\r\n\x1a\n").then(|| bytes.to_vec());
+                        let _ = unsafe { GlobalUnlock(global) };
+                        if let Some(png) = png {
+                            return Ok(png);
+                        }
+                    }
+                }
+            }
+        }
+        if ![CF_BITMAP, CF_DIB, CF_DIBV5]
+            .into_iter()
+            .any(|format| unsafe { IsClipboardFormatAvailable(u32::from(format.0)) }.is_ok())
+        {
+            return Err(no_clipboard_content());
+        }
+    }
+    // Release the clipboard before WinForms opens it on an STA thread.
+    let encoded = forms(
+        r#"$image=[Windows.Forms.Clipboard]::GetImage()
+if($null -ne $image){
+    $stream=[IO.MemoryStream]::new()
+    try{
+        $image.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+        [Console]::Write([Convert]::ToBase64String($stream.ToArray()))
+    }finally{$stream.Dispose();$image.Dispose()}
+}"#,
+        Value::Null,
+    )?;
+    if encoded.is_empty() {
+        return Err(no_clipboard_content());
+    }
+    STANDARD.decode(encoded).map_err(error)
 }
 
 pub fn save_browser_drop(b: &Browse, args: &[Value], images: Vec<(String, Vec<u8>)>) -> Out<Value> {
@@ -853,6 +920,9 @@ pub fn save_browser_drop(b: &Browse, args: &[Value], images: Vec<(String, Vec<u8
     Ok(json!({"saved":saved,"error":problem}))
 }
 
+#[path = "batch.rs"]
+mod batch;
+
 fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     let id = string(args, 0)?;
     let dir = directory(b, id)?;
@@ -860,7 +930,14 @@ fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     let dropped = args.get(3).and_then(Value::as_array);
     let into_current = mode == "paste" || dropped.is_some();
     let inputs = if mode == "paste" {
-        let (intent, files) = clipboard_files()?;
+        let Some((intent, files)) = clipboard_files()? else {
+            let png = clipboard_png()?;
+            return save_browser_drop(
+                b,
+                &[args[0].clone(), args.get(4).cloned().unwrap_or(Value::Null)],
+                vec![("Screenshot.png".into(), png)],
+            );
+        };
         mode = intent.into();
         files
     } else if let Some(list) = dropped {
@@ -876,7 +953,10 @@ fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     {
         return Err("Invalid selection".into());
     }
-    let dest = if into_current {
+    let requested = args.get(5).filter(|_| !into_current);
+    let dest = if let Some(opts) = requested {
+        batch::destination(opts)?
+    } else if into_current {
         if let Some(s) = args.get(4).and_then(Value::as_str) {
             let p = Path::new(s);
             if !b.entry(id, p) || !p.is_dir() {
@@ -915,7 +995,8 @@ fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
             &dest,
             &mut rows,
             &mut reserved,
-            prefs["fileConflict"].as_str().unwrap_or("rename"),
+            requested.and_then(|v| v["conflict"].as_str())
+                .or_else(|| prefs["fileConflict"].as_str()).unwrap_or("rename"),
         )? {
             return Ok(Value::Null);
         }
@@ -1065,6 +1146,25 @@ fn preview(b: &Browse, args: &[Value]) -> Out<Value> {
                 let n = start.checked_add(order as u64).ok_or("Invalid start")?;
                 while let Some(ch) = c.next() {
                     match ch {
+                        '{' if options["fields"].is_array() => {
+                            let mut trial = c.clone();
+                            let tag: String = trial.by_ref().take_while(|t| *t != '}').collect();
+                            if !matches!(tag.as_str(), "model" | "width" | "height" | "seed" | "date" | "created" | "modified" | "連番")
+                                || c.clone().nth(tag.chars().count()) != Some('}')
+                            {
+                                out.push('{');
+                                continue;
+                            }
+                            c = trial;
+                            if tag == "連番" {
+                                out.push_str(&format!("{n:03}"));
+                            } else {
+                                let value = options["fields"][order][&tag].as_str()
+                                    .filter(|v| !v.is_empty())
+                                    .ok_or_else(|| format!("{}: {{{}}}", base, tag))?;
+                                out.push_str(value);
+                            }
+                        }
                         '*' => out.push_str(&base),
                         '#' => {
                             let mut w = 1;
@@ -1151,9 +1251,21 @@ fn zip(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     fs::create_dir(&tmp).map_err(error)?;
     let archive = tmp.join("new.zip");
     let list = tmp.join("files.txt");
+    let mixed = ps.iter().any(|p| !p.starts_with(&base));
+    let staging = tmp.join("images");
+    let mut staged = Vec::new();
     let result = (|| -> Out<()> {
         let mut entries = String::new();
-        for p in &ps {
+        if mixed { fs::create_dir(&staging).map_err(error)?; }
+        let base = if mixed { &staging } else { &base };
+        for source in &ps {
+            let p = if mixed {
+                let target = staging.join(source.file_name().ok_or("Invalid file name")?);
+                let target = if target.exists() {free_name(&target, false, &HashSet::new())} else {target};
+                staged.push(target.clone());
+                fs::hard_link(source, &target).or_else(|_| fs::copy(source, &target).map(|_| ())).map_err(error)?;
+                target
+            } else {source.clone()};
             entries.push_str(".\\");
             entries.push_str(&p.strip_prefix(&base).map_err(error)?.to_string_lossy());
             entries.push('\n');
@@ -1179,6 +1291,8 @@ fn zip(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     })();
     let _ = fs::remove_file(archive);
     let _ = fs::remove_file(list);
+    for file in staged { let _ = fs::remove_file(file); }
+    if mixed { let _ = fs::remove_dir(staging); }
     let _ = fs::remove_dir(tmp);
     result?;
     Ok(json!(target))
@@ -1202,6 +1316,7 @@ pub fn call(owner: isize, name: &str, args: &[Value], b: &Browse) -> Option<Out<
             | "externalEdit"
             | "sendTargets"
             | "sendFiles"
+            | "batchInfo" | "batchWrite" | "batchTime"
             | "transferFiles"
             | "previewRename"
             | "applyRename"
@@ -1355,6 +1470,7 @@ pub fn call(owner: isize, name: &str, args: &[Value], b: &Browse) -> Option<Out<
             }
             "associate" => associate(argument(args, 0)?)?,
             "opticalDrives" => return optical_drives(),
+            "batchInfo" | "batchWrite" | "batchTime" => return batch::run(name, b, args),
             "previewRename" => return preview(b, args),
             "applyRename" => {
                 let mut guard = DRAFT.lock().map_err(error)?;

@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
-    io::{BufReader, Read},
+    io::Read,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -138,6 +138,49 @@ fn hint(item: &Value, root: &str) -> Value {
     }
     h
 }
+pub fn file_hash(path: &str, cancelled: &std::sync::atomic::AtomicBool) -> Result<Value, String> {
+    use std::sync::atomic::Ordering;
+    if cancelled.load(Ordering::Relaxed) {
+        return Err("Cancelled".into());
+    }
+    let reader = fs::File::open(path).map_err(|e| e.to_string())?;
+    hash_reader(reader, cancelled).map(Value::String)
+}
+
+fn hash_reader(mut reader: impl Read, cancelled: &std::sync::atomic::AtomicBool) -> Result<String, String> {
+    let mut hash = Sha256::new();
+    let mut buf = [0; 65536];
+    while !cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+        let size = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if size == 0 {
+            return Ok(format!("{:x}", hash.finalize()));
+        }
+        hash.update(&buf[..size]);
+    }
+    Err("Cancelled".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn hashing_stops_between_blocks() {
+        let cancel = AtomicBool::new(false);
+        let input = vec![42; 131073];
+        assert_eq!(hash_reader(&input[..], &cancel).unwrap(), format!("{:x}", Sha256::digest(&input)));
+        struct CancelOnRead<'a>(&'a AtomicBool);
+        impl Read for CancelOnRead<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                assert!(!self.0.swap(true, Ordering::Relaxed));
+                Ok(buf.len())
+            }
+        }
+        assert_eq!(hash_reader(CancelOnRead(&cancel), &cancel).unwrap_err(), "Cancelled");
+    }
+}
+
 pub fn call(n: &str, a: &[Value]) -> Option<Result<Value, String>> {
     let x = a.first().unwrap_or(&Value::Null);
     let root = a.get(1).and_then(Value::as_str).unwrap_or("");
@@ -157,20 +200,6 @@ pub fn call(n: &str, a: &[Value]) -> Option<Result<Value, String>> {
  }}
             Ok(json!(cover))
         }
-        "fileHash" => (|| {
-            let p = x.as_str().ok_or("Missing file")?;
-            let mut reader = BufReader::new(fs::File::open(p).map_err(|e| e.to_string())?);
-            let mut hash = Sha256::new();
-            let mut buf = [0; 65536];
-            loop {
-                let k = reader.read(&mut buf).map_err(|e| e.to_string())?;
-                if k == 0 {
-                    break;
-                }
-                hash.update(&buf[..k]);
-            }
-            Ok(json!(format!("{:x}", hash.finalize())))
-        })(),
         "providerJson" => (|| {
             let url = x.as_str().ok_or("Missing URL")?;
             if !(url.starts_with("https://civitai.com/api/v1/model-versions/")

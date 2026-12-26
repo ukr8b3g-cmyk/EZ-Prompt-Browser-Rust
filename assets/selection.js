@@ -43,7 +43,7 @@ async function editReview(row,field,value){
     req.onsuccess=()=>{
       next={...emptyReview,...req.result,path:key,folder:folderKey(key)};
       next[field]=field==='checked'?!next.checked:value;
-      if(next.checked||next.rating||next.color)store.put(next);else store.delete(key);
+      if(hasReview(next))store.put(next);else store.delete(key);
     };
     tx.oncomplete=()=>resolve(next);tx.onabort=()=>reject(tx.error);
   });
@@ -74,6 +74,7 @@ function paintReview(parent,r){
 function paintInspector(){
   const parent=$('reviewInspector');parent.hidden=selected<0;
   if(selected>=0)paintReview(parent,reviewOf(data.visible[selected]));
+  if($('imageNotes'))showNotes(selected>=0?reviewOf(data.visible[selected]):null);
 }
 function closePicker(){const p=$('reviewPicker');if(p.matches(':popover-open'))p.hidePopover();}
 function reviewAction(e){

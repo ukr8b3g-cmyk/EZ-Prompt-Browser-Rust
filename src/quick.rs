@@ -11,7 +11,7 @@ use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::platform::windows::WindowBuilderExtWindows;
 use tao::window::{Window, WindowBuilder};
-use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 type Emitter = Box<dyn Fn(Option<PathBuf>) + Send + Sync>;
 static NOTIFY: OnceLock<Emitter> = OnceLock::new();
@@ -167,7 +167,7 @@ extern "system" {
 }
 pub fn open<T: 'static>(
     target: &EventLoopWindowTarget<T>,
-    context: &mut WebContext,
+    web_builder: WebViewBuilder<'_>,
     file: &Path,
 ) -> Result<(WebView, Window), String> {
     let mut builder = WindowBuilder::new()
@@ -210,7 +210,7 @@ pub fn open<T: 'static>(
         .collect();
     let url = format!("ezpeek://local/peek.html?id=current&name={encoded}");
     let source = file.to_owned();
-    let web = WebViewBuilder::new_with_web_context(context)
+    let web = web_builder
         .with_https_scheme(true)
         .with_focused(false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)

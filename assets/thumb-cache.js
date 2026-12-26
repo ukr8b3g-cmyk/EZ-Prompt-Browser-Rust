@@ -53,11 +53,15 @@ const ThumbCache=(()=>{
   async function read(store,fn){
     const db=await open();return result(fn(db.transaction(store).objectStore(store)));
   }
-  async function change({record,keys,folder,limit}){
+  async function change({record,keys,folder,limit,clearAll=false}){
     const db=await open(),tx=db.transaction(['thumbs','entries','totals','settings'],'readwrite');
     const done=finished(tx);
     const thumbs=tx.objectStore('thumbs'),entries=tx.objectStore('entries'),totals=tx.objectStore('totals'),settings=tx.objectStore('settings');
     try{
+      if(clearAll){
+        thumbs.clear();entries.clear();totals.clear();settings.put(0,'bytes');
+        await done;return true;
+      }
       let used=await result(settings.get('bytes'))||0;
       const budget=limit??await result(settings.get('limit')),changes=new Map();
       function adjust(e,sign){

@@ -21,22 +21,26 @@ function updateMoveSelection(){
 }
 
 let transferring=false;
-async function transferSelection(mode){
+async function transferSelection(mode,collection=null){
   if(transferring||renaming||job)return msg(tr('処理の完了を待ってください'));
-  const ids=selectedIds();
+  const ids=collection?collection.rows.map(r=>r.index):selectedIds();
   if(!ids.length)return;
-  const folder=data.dir,source=data.sourceId;
+  const folder=data?.dir,source=collection?.id||data.sourceId;
   const verb=mode==='copy'?tr('コピー'):tr('移動');
   transferring=true;
   try{
     await reflectMoves(await api.resumeRename());
     msg(ids.length+tr(' 枚の')+verb+tr('先を選択中…'));
-    const result=await api.transferFiles(source,ids,mode);
-    if(!result){updateStatus();return;}
+    const opts=await chooseTransfer(mode,ids.length,folder||home);
+    if(!opts){msg('');return;}
+    const result=await api.transferFiles(source,ids,mode,null,null,opts);
+    if(!result){msg('');updateStatus();return;}
+    rememberFolder(opts);
     await reflectMoves(result);
-    if(comparePath(data?.dir,folder))await refreshFolder();
+    if(folder&&comparePath(data?.dir,folder))await refreshFolder();
     const count=result.moves.filter(r=>mode==='copy'||!r.copy).length;
     msg((result.total&& !result.id?result.total:count)+' / '+ids.length+tr(' 枚を')+verb+tr('しました')+(result.error?' ／ '+result.error:''));
+    return result;
   }catch(e){failure(e);}
   finally{transferring=false;}
 }

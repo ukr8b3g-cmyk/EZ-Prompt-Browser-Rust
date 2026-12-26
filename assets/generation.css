@@ -1,0 +1,65 @@
+/* Generation tools use the existing dialog, theme and menu controls. */
+#quickSearch{flex-basis:clamp(218px,26vw,365px)}
+#quickSearch #generationQuery{flex:1;width:0;min-width:0}
+#quickSearch [hidden],#historyPolicies [hidden]{display:none!important}
+#searchField{max-width:32%;min-width:60px;font:inherit}
+#runGenQuery{padding:2px 4px}
+#historyPolicies .workField{display:flex;align-items:center;gap:5px;margin:0;white-space:normal}
+#historyPolicies input[type=number]{width:72px}
+#historyPolicies select{width:112px}
+#historyPolicies small{display:block;line-height:1.65;opacity:.85}
+#historyPolicies .workRow{margin:7px 0}
+#historyFind{flex:1;min-width:80px}
+#manageLists .workFill{min-width:0}
+#manageLists .recentValue{overflow-wrap:anywhere;user-select:text}
+#manageLists .workBody>div:last-child .workRow{border-top:1px solid var(--edge);padding-top:7px}
+.genHistoryEntry img{width:70px;height:64px;object-fit:contain;border-radius:3px}
+.genHistoryEntry .workFill{min-width:130px}
+#promptCompare .onlyChanges :is(.unchanged,.genPair:not(.changed)){display:none}
+#promptCompare .onlyChanges :is(del,ins){display:block;white-space:pre-wrap;margin-bottom:3px}
+@media(max-width:700px){#quickSearch{flex-basis:45%}}
+
+body dialog:is(#generationSearch,#promptCompare){width:min(980px,95vw)}
+#menuBar{flex-wrap:wrap}
+dialog[open] button.genCopied{outline:2px solid #78dab2;outline-offset:-2px}
+.genParams,.genTerms{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.genParams:empty{display:none}
+.genParams button,.genTerms button,.genPair button,.genGroup button,.genResult button{
+  white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0;text-align:left;line-height:1.5
+}
+.genParams button{background:#263f51;border-color:#42637a;color:#d9f1ff;padding:3px 7px}
+.genParams button:hover{background:#365976}
+#propertyParams button{font-size:12px}
+#genQuery{width:100%}
+#generationSearch .workField:has(:disabled){opacity:.6}
+#generationSearch :is(strong,.genDescription),.genHistoryEntry strong{overflow-wrap:anywhere}
+.genGroup{margin:5px 0}
+.genGroup button{width:100%;padding:8px 12px}
+.genResult,.genHistoryEntry{border-top:1px solid var(--edge);padding:8px 0}
+.genResult{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:10px}
+.genResult img,.genFile img{width:72px;height:64px;object-fit:contain;background:#101315;border-radius:4px}
+.genResult button:first-of-type{background:transparent;border-color:transparent;color:#bfe5ff;font-weight:600}
+.genResult button:first-of-type:hover{background:#ffffff0d;border-color:var(--edge)}
+.genResult small{font-weight:400;margin-top:4px;color:inherit}
+.genDescription,.genPreview,.genHistoryEntry pre,#promptCompare pre{
+  white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:inherit;line-height:1.65;
+  background:#0002;border-radius:4px;padding:8px;margin:6px 0;max-height:28vh;overflow:auto
+}
+.genDescription,.genPreview,.genHistoryEntry pre{max-height:15vh}
+#generationPartial textarea{width:100%;font:inherit;line-height:1.65;padding:8px;user-select:text}
+.genTerms{max-height:28vh;overflow:auto;padding:2px 0}
+.genTerms button[aria-pressed=true]{background:#195674;border-color:#70c3ef;color:white}
+.genColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.genFile{display:flex;gap:10px;align-items:center;margin-bottom:10px;overflow-wrap:anywhere}
+.genPair{display:grid;grid-template-columns:minmax(80px,18%) repeat(2,minmax(0,1fr));gap:8px;align-items:center;padding:4px 0;overflow-wrap:anywhere}
+.genPair button{user-select:text}
+#promptCompare details{margin-top:8px}
+#promptCompare del,#promptCompare ins{border-radius:2px;text-decoration:none}
+#promptCompare del,.genPair.changed button:first-of-type{background:#682f3d;color:#ffe5ec}
+#promptCompare ins,.genPair.changed button:last-of-type{background:#155345;color:#d7fff0}
+@media(max-width:660px){
+  .genFile{display:block}
+  .genFile img{display:block}
+  .genPair{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .genPair strong{grid-column:1/-1}
+}

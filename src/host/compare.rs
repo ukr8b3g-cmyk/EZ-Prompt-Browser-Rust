@@ -6,7 +6,7 @@ use tao::{
     window::{Window, WindowBuilder},
 };
 use wry::{
-    http::Response, NewWindowResponse, WebContext, WebView, WebViewBuilder,
+    http::Response, NewWindowResponse, WebView, WebViewBuilder,
     WebViewBuilderExtWindows,
 };
 
@@ -36,7 +36,7 @@ pub(super) fn selection(args: &[Value]) -> Result<Vec<ComparisonImage>, String> 
 
 pub(super) fn open<T: 'static>(
     target: &EventLoopWindowTarget<T>,
-    context: &mut WebContext,
+    web_builder: WebViewBuilder<'_>,
     files: Vec<ComparisonImage>,
 ) -> Result<(WebView, Window), String> {
     let japanese = crate::preferences()["language"] == "ja";
@@ -61,7 +61,7 @@ pub(super) fn open<T: 'static>(
         })
         .collect();
     let io = super::workers(2);
-    let web = WebViewBuilder::new_with_web_context(context)
+    let web = web_builder
         .with_https_scheme(true)
         .with_navigation_handler(|url| url == URL)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)

@@ -5,7 +5,15 @@ let externalEditor='';
 const commandNames={
  favorite:['Add to Favorites','お気に入りに追加'],viewImage:['Open in Viewer','ビューアーで開く'],batch:['Batch rename…','一括リネーム…'],copyPrompt:['Copy Positive Prompt','ポジティブプロンプトをコピー'],copySeed:['Copy Seed','シードをコピー'],promptView:['Open in Prompt Viewer','プロンプトビューで開く'],imagesOnly:['Select images only','画像だけ選択'],invert:['Invert selection','選択を反転'],newFolder:['New folder…','新しいフォルダー…'],copyFiles:['Copy files','ファイルをコピー'],paste:['Paste into folder','フォルダーに貼り付け'],all:['Select all','すべて選択'],explore:['Open in File Explorer','エクスプローラーで開く'],zip:['Create ZIP…','ZIP に圧縮…'],zipFolder:['Archive current folder…','現在のフォルダーを ZIP に圧縮…'],rename:['Rename…','名前の変更…'],filename:['Copy file name','ファイル名をコピー'],open:['Open image or archive…','画像・書庫を開く…'],folder:['Open folder…','フォルダーを開く…'],print:['Print image…','画像を印刷…'],send:['Send to','送る'],cut:['Cut','切り取り'],copy:['Copy to folder…','フォルダーへコピー…'],move:['Move to folder…','フォルダーへ移動…'],permanent:['Permanently delete…','完全に削除…'],delete:['Delete…','削除…'],editor:['Open in external editor','外部エディターで開く'],slides:['Start / stop slideshow','スライドショー開始・停止'],film:['Toggle filmstrip','フィルムストリップ切替'],settings:['Settings…','設定…'],compare:['Compare Selected Images','選択画像を比較'],rating:['Rating','星評価'],color:['Color label','色ラベル'],zoom:['Zoom','ズーム'],check:['Toggle check','チェック切替'],actual:['Actual size','実寸'],fit:['Fit image','画面に合わせる'],width:['Fit width','幅に合わせる'],height:['Fit height','高さに合わせる'],in:['Zoom in','拡大'],out:['Zoom out','縮小']};
 const defaultBindings={imagesOnly:'Ctrl+Shift+A',invert:'Ctrl+I',newFolder:'Ctrl+Shift+N',copyFiles:'Ctrl+C',paste:'Ctrl+V',all:'Ctrl+A',rename:'F2',open:'Ctrl+O',print:'Ctrl+P',cut:'Ctrl+X',permanent:'Shift+Delete',delete:'Delete',copy:'Alt+C',move:'Alt+M',slides:'Ctrl+S',film:'F8',settings:'Alt+O',check:'M'};
+const generationCommands=['promptSearch','sameGeneration','groupGeneration','promptDiff','partialPrompt','copyHistory'];
 Object.assign(commandNames,{
+  promptSearch:['Search prompts…','プロンプト検索…'],sameGeneration:['Find matching settings…','同じ生成条件の画像を検索…'],
+  groupGeneration:['Group by generation settings…','生成条件でグループ化…'],promptDiff:['Compare prompts…','プロンプト差分比較…'],
+  partialPrompt:['Copy part of a prompt…','プロンプト部分コピー…'],copyHistory:['Copy history…','コピー履歴…'],
+  resize:['Batch resize…','一括リサイズ…'],convert:['Convert format…','ファイル形式変換…'],timestamps:['Adjust timestamps…','タイムスタンプ変更…'],
+  annotate:['Categories, tags & notes…','カテゴリー・タグ・メモ…'],library:['Browse categories…','カテゴリー一覧…'],
+  addBasket:['Add to Image Basket','バスケットに追加'],basket:['Image Basket…','イメージバスケット…'],
+  histogram:['Histogram','ヒストグラム'],navigator:['Navigator','ナビゲーター'],
   configureEditor:['Configure external editor…','外部エディターの設定…'],
   help:['GitHub Help','GitHubでヘルプを開く'],
   about:['About EZ Prompt Browser Rust','EZ Prompt Browser Rustについて'],
@@ -20,7 +28,9 @@ Object.assign(commandNames,{
 for(let n=0;n<=5;n++)defaultBindings['rating'+n]='Ctrl+'+n;
 const viewImageBindings={nextImage:'PageDown',previousImage:'PageUp',firstImage:'Home',lastImage:'End'};
 const viewZoomBindings={in:'Num +',out:'Num -',actual:'Num /',fit:'Num *'};
-const addedBindings={...viewImageBindings,...viewZoomBindings,compare:'Ctrl+Alt+R',editor:'Ctrl+Alt+X',help:'F1'};
+const addedBindings={
+ copyPrompt:'Ctrl+Shift+C',copySeed:'Ctrl+Alt+C',promptView:'Ctrl+Shift+P',copyHistory:'Ctrl+Shift+H',promptSearch:'Ctrl+Shift+F',promptDiff:'Ctrl+Shift+D',
+ ...viewImageBindings,...viewZoomBindings,compare:'Ctrl+Alt+R',editor:'Ctrl+Alt+X',help:'F1'};
 Object.assign(defaultBindings,addedBindings);
 const savedBindings=saved('commandKeys',{});
 const bindings=Object.assign({},defaultBindings,savedBindings);
@@ -29,10 +39,12 @@ for(const [id,key] of Object.entries(addedBindings)){
 }
 function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);if(id.startsWith('color:'))return labelNames[id.slice(6)]||loc('Clear','解除');return commandNames[id]?loc(...commandNames[id]):id;}
 const contextIcons={
+ promptSearch:'prompt',sameGeneration:'image',groupGeneration:'tag',promptDiff:'compare',partialPrompt:'copy',copyHistory:'copy',
  viewImage:'image',compare:'compare',explore:'explore',copyPrompt:'copy',copySeed:'copy',promptView:'prompt',
  all:'select',imagesOnly:'image',invert:'invert',favorite:'favorite',editFavorite:'rename',removeFavorite:'unfavorite',
  check:'select',rating:'favorite',color:'color',cut:'cut',copyFiles:'copy',paste:'paste',
  delete:'delete',rename:'rename',newFolder:'new_folder',copy:'folder_copy',move:'folder_move',zip:'zip',
+ resize:'image',convert:'image',timestamps:'edit',annotate:'tag',addBasket:'favorite',basket:'folder',library:'tag',
  batch:'rename',editor:'external',openAssociated:'external',send:'send',print:'print',filename:'copy'
 };
 function contextIcon(id){
@@ -40,8 +52,15 @@ function contextIcon(id){
 }
 function commandRows(){return viewing?[data?.visible[selected]].filter(Boolean):selectedRows();}
 function available(id){
+ if(id==='copyHistory')return true;
+ if(id==='promptSearch'||id==='groupGeneration')return !!data?.visible.length;
+ if(id==='sameGeneration')return !!data?.visible[selected]&&!entrySelection&&selectedIds().length===1;
+ if(id==='promptDiff')return !viewing&&!batchEntries.size&&selectedRows().length>=2;
+ if(id==='partialPrompt')return selected>=0&&!entrySelection&&selectedIds().length===1&&(promptMetaLoading||!!positiveCopy||!!$('negative').textContent);
+ if(id==='basket'||id==='library')return true;
+ if(['resize','convert','timestamps','annotate','addBasket','batch'].includes(id))return !!data&&!data.archive&&(viewing||!batchEntries.size)&&commandRows().length>0;
  if(Object.hasOwn(viewImageBindings,id))return viewing&&selected>=0;
- if(['open','folder','settings','configureEditor','film','help','about'].includes(id))return true;
+ if(['histogram','navigator','open','folder','settings','configureEditor','film','help','about'].includes(id))return true;
  if(id==='openAssociated')return Boolean(entrySelection&&!entrySelection.directory&&!isBrowserArchive(entrySelection.name)&&selectedIds().length===1);
  if(id==='editor')return !data?.archive&&!entrySelection&&commandRows().length===1&&selectedIds().length===1;
  if(id==='newFolder'||id==='paste'||id==='zipFolder')return !!data&&!data.archive;
@@ -209,6 +228,13 @@ async function runCommand(id){
  const pasteTarget=id.startsWith('paste-into:')?id.slice(11):null;
  if(pasteTarget)id='paste';
  if(!available(id))return;
+ if(id==='partialPrompt')return runPromptMenuAction(id);
+ if(generationCommands.includes(id))return generationTools.run(id);
+ if(['resize','convert','timestamps'].includes(id))return batchDialog(id);
+ if(id==='annotate')return await annotateImages(batchContext().rows);
+ if(id==='addBasket')return await addBasket(batchContext().rows);
+ if(id==='basket'||id==='library')return await openLibrary(id);
+ if(id==='histogram'||id==='navigator')return toggleInspector(id);
  if(id==='nextImage'||id==='previousImage')return step(id==='nextImage'?1:-1);
  if(id==='firstImage'||id==='lastImage'){
    const index=id==='firstImage'?0:data.files.length-1;
@@ -237,7 +263,17 @@ async function runCommand(id){
  case 'configureEditor':stopSlides();$('options').click();$('chooseExternalEditor').focus();break;
  case 'permanent':case 'delete':await deleteSelection(id==='permanent');break;
  case 'cut':case 'copyFiles':await api.cutFiles(src,indices,id==='copyFiles');break;
- case 'paste':{const dir=data.dir;const result=await api.transferFiles(src,[],'paste',null,pasteTarget);await reflectMoves(result);if(comparePath(dir,data?.dir)){await refreshFolder();const first=result?.moves?.[0];if(first){const at=data.visible.findIndex(r=>r.key===reviewKey(first.to));if(at>=0)choose(at,{reveal:true});}}if(result?.error)throw Error(result.error);break;}
+ case 'paste':{
+  const dir=data.dir,result=await api.transferFiles(src,[],'paste',null,pasteTarget);
+  await reflectMoves(result);
+  if(comparePath(dir,data?.dir)){
+   await refreshFolder();
+   const first=result?.moves?.[0]?.to??result?.saved?.[0];
+   if(first){const at=data.visible.findIndex(r=>r.key===reviewKey(first));if(at>=0)choose(at,{reveal:true});}
+  }
+  if(result?.error)throw Error(result.error);
+  break;
+ }
  case 'all':case 'imagesOnly':case 'invert':selectGroup(id);break;
  case 'explore':if(selected>=0)await api.reveal(src,data.visible[selected].index);else await api.exploreDir(data.dir);break;
  case 'zip':case 'zipFolder':await archiveDialog(id==='zipFolder'?data.dir:null,src,indices);break;
@@ -268,9 +304,9 @@ async function selectionMenu(event,folder=null){
  const item=id=>({id,label:actionLabel(id)+(bindings[id]?'    '+bindings[id]:''),icon:contextIcon(id),enabled:available(id)});
  const group=(en,ja,icon,ids)=>({label:loc(en,ja),icon,children:ids.map(item)});
  const sep={separator:true};
- const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyPrompt'),item('copySeed'),item('promptView'),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
+ const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyPrompt'),item('copySeed'),item('promptView'),group('Prompts','生成情報','prompt',generationCommands),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
  item('cut'),item('copyFiles'),folder?{id:'paste-into:'+folder,label:loc('Paste into this folder','このフォルダーに貼り付け'),icon:'paste'}:item('paste'),item('delete'),item('rename'),sep,
- item('copy'),item('move'),item('zip'),sep,item('batch'),item('editor'),item('print'),item('filename')];
+ item('copy'),item('move'),item('zip'),sep,group('Batch','一括処理','image',['resize','convert','timestamps','batch']),item('annotate'),item('addBasket'),item('editor'),item('print'),item('filename')];
  if(available('openAssociated'))items.splice(0,2,item('openAssociated'));
  const targets=available('send')?await api.sendTargets().catch(()=>[]):[];if(targets.length)items.splice(items.findIndex(entry=>entry.id==='print'),0,{label:actionLabel('send'),icon:'send',children:targets.map(t=>({id:'dest:'+t,label:t,icon:'send'}))});
  await api.commandsMenu(items,event.clientX,event.clientY);
@@ -278,8 +314,10 @@ async function selectionMenu(event,folder=null){
 const menuGroups={
  file:['open','folder','newFolder','explore',null,'zip','zipFolder',null,'print','send'],
  edit:['cut','copyFiles','paste',null,'rename','delete','permanent','filename','copy','move',null,'all','imagesOnly','invert',null,'check','rating','color'],
- view:['nextImage','previousImage','firstImage','lastImage',null,'compare','zoom','film','slides'],
- tools:['externalEditors',null,'settings'],
+ view:['nextImage','previousImage','firstImage','lastImage',null,'compare','zoom','film','slides',null,'histogram','navigator'],
+ prompts:generationCommands,
+ batch:['resize','convert','timestamps','batch'],
+ tools:['annotate','library','addBasket','basket',null,'externalEditors',null,'settings'],
  help:['help','about']
 };
 async function popupActions(group,x,y,side=null){
@@ -298,6 +336,7 @@ async function popupActions(group,x,y,side=null){
   if(id==='externalEditors'){
    items.push({label:loc('External Editors','外部エディター'),children:['editor','configureEditor'].map(k=>entry(k))});continue;
   }
+  if(id==='histogram'||id==='navigator'){items.push(entry(id,(inspectorEnabled(id)?'✓  ':'')+actionLabel(id)));continue;}
   items.push(children?.length?{label:actionLabel(id),children}:entry(id));
  }
  await api.commandsMenu(items,x,y);
@@ -443,6 +482,7 @@ function isBrowserArchive(name){return /\.(zip|rar)$/i.test(name);}
 function drawFolderEntries(){
  coverObserver.disconnect();coverQueue.clear();lastLayout=null;folderCount=0;
  const root=$('folderEntries');root.replaceChildren();entrySelection=null;
+ data.otherCount=0;data.otherBytes=0;
  if(data.archive)return;
  const c=criteria(),words=c.search.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const showOtherFiles=saved('showOtherFiles',false);
@@ -453,6 +493,7 @@ function drawFolderEntries(){
   const b=document.createElement('button');b.type='button';b.className='fileEntry';b.title=entry.path;b.dataset.path=entry.path;b.draggable=true;
   const icon=document.createElement('span');icon.className=entry.directory?'folderFace':'fileFace';
   if(!entry.directory){
+   data.otherCount++;data.otherBytes+=entry.bytes||0;
    const dot=entry.name.lastIndexOf('.');
    const ext=dot>0?entry.name.slice(dot+1).toLowerCase():'';
    const key=Array.from(new TextEncoder().encode(ext),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -479,9 +520,11 @@ async function setupCommands(){
  installMarquee();
  $('filmToggle').textContent=loc('Filmstrip','フィルムストリップ');$('filmToggle').onclick=()=>runCommand('film');
  const prefs=await api.systemOptions(),bar=$('menuBar');
- for(const [id,ja] of Object.entries({file:'ファイル',edit:'編集',view:'表示',tools:'ツール',help:'ヘルプ'})){
+ for(const [id,ja] of Object.entries({file:'ファイル',edit:'編集',view:'表示',prompts:'生成情報',batch:'一括処理',tools:'ツール',help:'ヘルプ'})){
   const b=button(loc(id[0].toUpperCase()+id.slice(1),ja),()=>{const box=b.getBoundingClientRect();void popupActions(id,box.left,box.bottom,document.activeElement.closest('.sideLink')?.dataset.path);});b.onmousedown=e=>e.preventDefault();bar.append(b);
  }
+ const basket=button('',()=>runCommand('basket'),actionLabel('basket'));
+ basket.id='basketButton';bar.append(basket);updateBasketCount();
  api.onMenuChoice(runCommand);
  document.addEventListener('keydown',e=>{
   if(e.isComposing||e.metaKey||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
@@ -530,7 +573,7 @@ async function setupCommands(){
  const viewPrefs=$('defaultZoom').closest('fieldset');
  const applyTheme=v=>{document.body.dataset.theme=v;put('theme',v);};applyTheme(saved('theme','original'));
  select(appearance,loc('Theme','テーマ'),[['graphite',loc('Graphite gray','グラファイトグレー')],['original','Original'],['charcoal','Charcoal'],['slate','Slate']],saved('theme','original'),applyTheme);
- check(appearance,loc('Preview selected image in Manage','Manage のプロパティに画像を表示'),saved('browsePreviewEnabled',false),v=>{put('browsePreviewEnabled',v);showBrowsePreview();});
+ const previewControl=check(appearance,loc('Preview selected image in Manage','Manage のプロパティに画像を表示'),saved('browsePreviewEnabled',false),v=>{put('browsePreviewEnabled',v);showBrowsePreview();});
  const keys=section('Keyboard shortcuts','ショートカットキー'),actions=document.createElement('select'),key=document.createElement('input');
  for(const id of Object.keys(defaultBindings))actions.add(new Option(id.startsWith('rating')?actionLabel('rating')+' '+id.slice(-1):actionLabel(id),id));
  key.readOnly=true;key.value=bindings[actions.value];actions.onchange=()=>key.value=bindings[actions.value];
@@ -590,11 +633,23 @@ async function setupCommands(){
  const viewBehavior=section('View controls','Viewの動作');
  check(viewBehavior,loc('Always on top','常に最前面に表示'),!!prefs.alwaysOnTop,v=>api.setSystemOption('alwaysOnTop',v));
  for(const id of ['openViewFullscreen','hideCursor','wrapImages','instant','prefetch','retain'])viewBehavior.append($(id).closest('label'));
- const ordered=[languagePrefs,viewPrefs,viewBehavior,managePrefs,appearance,
-   files,sectionOf('autoLookup'),sectionOf('minKB'),keys,show,sectionOf('shellSpace'),
-   sectionOf('resident'),sectionOf('standardFormats'),plugins,sectionOf('rendererMode'),
-   sectionOf('catalogDir'),sectionOf('cacheLimit')];
- container.replaceChildren(...ordered);
+ const details=section('Properties and navigation','プロパティとナビゲーター');
+ const status=section('Status bar','ステータスバー');
+ details.append(previewControl.closest('label'));
+ setupInspector(details,status);
+ const editors=section('External editor','外部エディター');editors.append(pickEditor,editor);
+ organizePreferences(container,[
+   [loc('General','一般'),languagePrefs,appearance,sectionOf('resident'),sectionOf('rendererMode')],
+   [loc('Manage & search','一覧・検索'),managePrefs,sectionOf('minKB')],
+   [loc('History','履歴管理'),...historyDesk.settings(section)],
+   [loc('Viewer','ビューアー'),viewPrefs,viewBehavior,show],
+   [loc('Properties','プロパティ'),details,sectionOf('autoLookup')],
+   [loc('Status bar','ステータスバー'),status],
+   [loc('File formats','対応形式'),sectionOf('standardFormats'),plugins],
+   [loc('File operations','ファイル操作'),files,editors],
+   [loc('Shortcuts','キー設定'),keys,sectionOf('shellSpace')],
+   [loc('Catalog & cache','カタログ・キャッシュ'),sectionOf('catalogDir'),sectionOf('cacheLimit'),historyDesk.caches(section)]
+ ]);
 }
 function showExternalEditor(){
  $('externalEditor').textContent=externalEditor||loc('No external editor configured','外部エディター未設定');

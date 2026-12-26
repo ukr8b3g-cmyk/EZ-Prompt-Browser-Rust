@@ -1,0 +1,45 @@
+/* Batch operations and the image library */
+body dialog.workDialog{padding:0;width:min(760px,94vw);max-height:92vh;border:1px solid var(--dialog-edge);background:var(--dialog-bg);color:inherit;border-radius:8px}
+body dialog.workDialog[open]{display:flex;flex-direction:column}
+.workTop,.workBottom,.workRow,#reviewInspector{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+#reviewInspector[hidden],.workDialog [hidden]{display:none!important}
+.workTop,.workBottom{padding:10px 14px;background:#ffffff06}
+.workTop{justify-content:space-between;border-bottom:1px solid var(--edge)}
+.workTop h2{font-size:16px;margin:0}
+.workBody{overflow:auto;padding:14px;min-width:0}
+.workBottom{border-top:1px solid var(--edge)}
+.workBottom [role=status]{flex:1;min-width:80px;overflow-wrap:anywhere;user-select:text}
+.workBottom button:not(:disabled):first-of-type{background:#246292;color:#fff;border-color:#558ab2}
+.workDialog fieldset{min-width:0;margin:0 0 12px;border:1px solid var(--edge);padding:9px 12px;border-radius:6px}
+.workDialog legend{color:#b4ddf6;font-weight:600}
+.workDialog .workField{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%;font-weight:400;margin:0}
+.workDialog :is(select,input,textarea){max-width:100%;min-width:0;border-radius:4px}
+.workDialog input[type=number]{width:86px}
+.workFill,.workDialog :is(input[type=text],textarea){flex:1}
+.workDialog textarea{min-height:110px;resize:vertical}
+.workDialog small{display:block;line-height:1.6;color:#b4c6d0}
+.workRow{margin:4px 0 9px}
+.workRow:last-child{margin-bottom:2px}
+.workDialog .workRow select{max-width:min(260px,72vw)}
+.workDialog #outFolder{width:100%}
+.workLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:23vh;overflow:auto;user-select:text;font-variant-numeric:tabular-nums;line-height:1.7}
+.workLog:not(:empty){padding:8px;background:#0002;border-radius:4px}
+#imageNotes{white-space:pre-wrap;overflow-wrap:anywhere;color:#b6d8f3;max-height:85px;overflow:auto;margin-top:5px;user-select:text}
+#menuBar #basketButton{color:#b8e2ff;margin-left:8px;border-left:1px solid var(--edge)}
+#annotationDialog .workBody>.workField{margin:8px 0}
+#annotationDialog .workBody>.workField :is(input,textarea){flex:1}
+.categoryChoices{max-height:120px;overflow:auto}
+body dialog#libraryDialog{width:min(990px,95vw)}
+.workGrid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));margin:10px 0}
+.workGrid>p{grid-column:1/-1}
+.workGrid>label{position:relative;display:grid;grid-template-rows:99px auto;padding:5px;min-width:0;cursor:pointer;background:#0002;border:1px solid var(--edge);border-radius:5px}
+.workGrid>label:has(:checked){border-color:#78c6ff;background:#255979}
+.workGrid input{position:absolute;top:5px;left:5px}
+.workGrid img{width:100%;height:100%;object-fit:contain}
+.workGrid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workPrompts{display:flex;gap:12px}
+.workPrompts fieldset{flex:1 0 44%;overflow-wrap:anywhere}
+.workPrompts pre{white-space:pre-wrap;user-select:text}
+#templateFields .workRow{gap:4px}
+#templateFields .workRow button{padding:3px 7px}
+@media(max-width:620px){.workDialog .workBody{padding:8px}.workDialog .workFill{flex-basis:100%}}

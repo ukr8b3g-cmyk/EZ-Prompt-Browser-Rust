@@ -1,3 +1,42 @@
+// Civitai arrays may be multiline and names can contain brackets or escaped quotes.
+function civitaiEntries(parsed){
+  const entries=[];
+  function read(text){
+    if(typeof text!=='string'||entries.length>=1024)return;
+    const start=text.indexOf('[');
+    if(start<0)return;
+    let depth=0,quoted=false;
+    for(let i=start;i<Math.min(text.length,start+131072);i++){
+      const c=text[i];
+      if(quoted){
+        if(c==='\\')i++;
+        else if(c==='"')quoted=false;
+      }else if(c==='"')quoted=true;
+      else if(c==='[')depth++;
+      else if(c===']'&&--depth===0){
+        try{
+          const list=JSON.parse(text.slice(start,i+1));
+          for(const item of list){
+            if(item && typeof item==='object')entries.push(item);
+            if(entries.length>=1024)break;
+          }
+        }catch{}
+        return;
+      }
+    }
+  }
+  // Preserve multiline declarations beyond the single-line settings preview.
+  const parameters=parsed.a1111||'';
+  const settingsAt=parameters.search(/(?:^|[\r\n])[ \t]*(?:Steps|Sampler|CFG scale|Seed):/i);
+  const raw=settingsAt>=0?parameters.slice(settingsAt):parsed.settings||'';
+  const field=/(?:^|[,\r\n])\s*(?:civitai\s*)?resources\s*:\s*(?=\[)/i.exec(raw);
+  if(field)read(raw.slice(field.index+field[0].length));
+  for(const record of parsed.records||[]){
+    if(/^PNG (?:civitai\s*)?resources$/i.test(record.label))read(record.value);
+    else if(record.label==='PNG iTXt'&&/^(?:civitai\s*)?resources\n/i.test(record.value))read(record.value);
+  }
+  return entries;
+}
 function resourceItems(parsed){
   const raw=parsed.settings||'', native=parsed.resourceFields;
   const fields=new Map();
@@ -6,7 +45,7 @@ function resourceItems(parsed){
   function add(kind,name,values={}){
     if(!name && !values.hash && !values.version)return;
     const item={kind,name:String(name||''),...values};
-    if(!resources.some(r=>r.kind===kind&&r.name===item.name&&r.region===item.region&&r.strength===item.strength))resources.push(item);
+    if(!resources.some(r=>r.kind===kind&&r.name===item.name&&r.region===item.region&&r.strength===item.strength&&r.version===item.version))resources.push(item);
   }
   const names=native?(native.models?.length?native.models:[native.model]):[fields.get('model')];
   for(const name of names)add('モデル',name,{hash:names.length===1?fields.get('model hash')||'':''});
@@ -29,17 +68,26 @@ function resourceItems(parsed){
     }
     for(const [name,hash] of loraHashes)add('LoRA',name,{hash});
   }
-  const civ=/(?:Civitai resources|Resources):\s*(\[[^\]\n]{1,32768}\])/i.exec(raw);
-  if(civ)try{
-    for(const r of JSON.parse(civ[1])){
-      const kind=/lora/i.test(r.type)?'LoRA':/checkpoint|model/i.test(r.type)?'モデル':'';
-      const version=r.modelVersionId||r.modelVersionID||String(r.air||'').match(/:civitai:\d+@(\d+)$/i)?.[1];
-      if(!kind||!/^[1-9]\d*$/.test(version))continue;
-      const hits=resources.filter(x=>x.kind===kind && ((r.modelName||r.name)?norm(x.name)===norm(r.modelName||r.name):kind==='モデル'));
-      if(hits.length===1)hits[0].version=version;
-      else if(!native)add(kind,r.modelName||r.name||'',{version});
+  const versions=new Map();
+  for(const r of civitaiEntries(parsed)){
+    const kind=/lora/i.test(r.type)?'LoRA':/checkpoint|model/i.test(r.type)?'モデル':'';
+    const version=r.modelVersionId||r.modelVersionID||String(r.air||'').match(/:civitai:\d+@(\d+)$/i)?.[1];
+    if(!kind||!['string','number'].includes(typeof version)||!/^[1-9]\d{0,12}$/.test(String(version)))continue;
+    const name=typeof (r.modelName||r.name)==='string'?(r.modelName||r.name):'';
+    const key=JSON.stringify([kind,norm(name)]);
+    if(!versions.has(key))versions.set(key,new Map());
+    versions.get(key).set(String(version),{kind,name,version,weight:r.weight});
+  }
+  for(const group of versions.values()){
+    const {kind,name,version}=group.values().next().value;
+    const hits=resources.filter(x=>x.kind===kind && (name?norm(x.name)===norm(name):kind==='モデル'));
+    if(hits.length===1&&group.size===1&&!hits[0].version)hits[0].version=version;
+    else if(!native)for(const item of group.values()){
+      const info={version:item.version};
+      if(item.kind==='LoRA'&&typeof item.weight==='number')info.strength=String(item.weight);
+      add(item.kind,item.name,info);
     }
-  }catch{}
+  }
   // ComfyUI workflow declarations may carry a download URL next to a specific
   // file. Associate it only with a resource already on the selected path.
   const declarations=[];
