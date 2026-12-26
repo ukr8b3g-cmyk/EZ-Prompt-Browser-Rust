@@ -19,13 +19,26 @@ A fast Windows image browser and prompt viewer. Select an image to see how it wa
 | [Batch process](#organize-and-export) | Resize, convert, rename or adjust timestamps. Save generation data as JSON. |
 | [Manage history](#choose-what-to-keep) | Pin frequent copies, set retention periods, clear histories and limit the thumbnail cache. |
 
+## Supported formats
+
+| Use | Formats and limits |
+| --- | --- |
+| View images | PNG, JPEG, WebP, GIF, BMP, AVIF, TIFF (first page), TGA, ICO |
+| Play animations | GIF, WebP, APNG in View |
+| Preview files | PSD, PSP/PSPIMAGE and 18 camera RAW formats including DNG, CR2, NEF and ARW. RAW previews use the embedded JPEG. |
+| Windows codec required | HEIC/HEIF, JPEG XL and JPEG 2000. JPEG XL and JPEG 2000 did not open on our test PC. |
+| Browse archives | ZIP and RAR with [7-Zip](https://www.7-zip.org/). Create ZIP archives only. |
+| Batch export | PNG, JPEG, WebP, BMP, TIFF. Only the first frame or page is saved. |
+
+**Embedded data** · Read A1111-style Stable Diffusion parameters (including compatible Forge files), ComfyUI prompts and workflows, Exif and ICC profiles when present.
+
+**Requirements** · Windows 10/11 x64 and [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). Enable PSP, camera RAW and codec-dependent formats under **Alt + O → File formats**.
+
 ## Open your first folder
 
-1. On 64-bit Windows 10 or 11, run **Windows Setup** for your user account. For the ZIP edition, extract the entire archive and open `EZ Prompt Browser Rust.exe` beside the `assets` folder.
+1. Run **Windows Setup** for your user account. For the ZIP edition, extract the entire archive and open `EZ Prompt Browser Rust.exe` beside the `assets` folder.
 2. Choose a folder in the tree or paste its path into the address bar. Select an image that contains generation metadata. The examples below use sample PNGs with A1111 parameters. Available fields depend on what the original app saved.
 3. Press **Enter** to switch between Manage and View. Use the wheel to step through images and **Ctrl + wheel** to zoom. Drag the rectangle in the navigator to move around a magnified image. Right-click the status bar to choose which fields appear there.
-
-Requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Install [7-Zip](https://www.7-zip.org/) for ZIP/RAR browsing and ZIP creation. HEIC, JPEG XL and JPEG 2000 decoding depends on the available Windows codecs.
 
 ## Inspect and copy
 
@@ -59,7 +72,7 @@ Ctrl-click two images in Manage and press **Ctrl + Shift + D**. The left side sh
 
 Use ratings, color labels, categories, tags and notes to mark keepers. Add images from several folders to **Image Basket** to work with them together. Batch rename supports patterns such as `{model}_{seed}_###`. Check the proposed names before applying changes.
 
-Select images and choose **Convert format**. Pick a destination, choose whether to resize, and set which metadata to carry over. Use the JSON option for a separate record of generation data. Animated or multipage sources export only the first frame or page. Check the results before sharing files that may contain prompts or Exif.
+Select images and choose **Convert format**. Pick a destination, choose whether to resize, and set which metadata to carry over. Outside PNG, generation data uses EZ Browser’s own format. Save JSON for use in other apps. Check the results before sharing files that may contain prompts or Exif.
 
 ![Batch output size, metadata and destination controls](docs/screenshots/export-en.png)
 
@@ -104,14 +117,27 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 | [まとめて処理する](#画像をまとめて整理する) | リサイズ、形式変換、名前や日時の変更を一括で実行。生成情報をJSONで保存 |
 | [履歴を管理する](#履歴とカタログの容量を管理する) | よく使うコピーを固定。履歴の保存期間を設定し、不要な履歴を一括削除 |
 
+### 対応フォーマット
+
+| 用途 | 形式と注意点 |
+| --- | --- |
+| 画像表示 | PNG、JPEG、WebP、GIF、BMP、AVIF、TIFF（先頭ページ）、TGA、ICO |
+| アニメーション再生 | ビューアーでGIF、WebP、APNGを再生 |
+| プレビュー | PSD、PSP／PSPIMAGE、カメラRAW 18形式（DNG、CR2、NEF、ARWなど）。RAWは埋め込みJPEGを表示 |
+| Windowsの対応コーデックが必要 | HEIC／HEIF、JPEG XL、JPEG 2000。検証環境ではJPEG XLとJPEG 2000は読み込めませんでした |
+| 書庫 | [7-Zip](https://www.7-zip.org/) でZIP・RARを閲覧。作成はZIPのみ |
+| 一括書き出し | PNG、JPEG、WebP、BMP、TIFF。先頭のフレームまたはページだけを保存 |
+
+**埋め込み情報**　Stable DiffusionやForgeの生成設定（A1111形式）、ComfyUIのプロンプトとワークフロー、Exif、ICCプロファイルを読み取れます。
+
+**動作環境**　Windows 10／11（64ビット）と [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) が必要です。PSP、カメラRAW、追加コーデックを使う形式は **Alt + O → 対応形式** で有効にします。
+
 ### 最初のフォルダーを開く
 
-1. 64ビット版のWindows 10／11でセットアップ版を実行します。ZIP版はフォルダーごと展開し、`assets` と同じ場所にある `EZ Prompt Browser Rust.exe` を起動します。
+1. セットアップ版を実行します。ZIP版はフォルダーごと展開し、`assets` と同じ場所にある `EZ Prompt Browser Rust.exe` を起動します。
 2. 初回は英語表示です。**Alt + O** で設定を開き、**General → Language** で日本語を選びます。
 3. 左のツリーからフォルダーを選ぶか、アドレス欄にパスを貼り付けます。下の例では、生成条件を埋め込んだ風景画像を15枚使っています。表示できる項目は画像に記録された内容によって変わります。
 4. **Enter** で一覧とビューアーを切り替えます。ホイールで前後の画像に移動し、**Ctrl＋ホイール** で拡大します。拡大中はナビゲーターの枠をドラッグして表示位置を調整できます。下部のステータスバーは右クリックで表示項目を選べます。
-
-[WebView2ランタイム](https://developer.microsoft.com/microsoft-edge/webview2/) が必要です。ZIP・RARの閲覧とZIPの作成には [7-Zip](https://www.7-zip.org/) を使用します。HEIC・JPEG XL・JPEG 2000の読み込みはWindowsのコーデック環境に依存します。
 
 ### プロンプトやシードをコピーする
 
@@ -153,7 +179,7 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 ![ファイル形式変換の出力サイズ、生成情報・Exif・ICCの保持、JSON保存と保存先](docs/screenshots/export-ja.png)
 
-画像を複数選び「ファイル形式変換」を開きます。出力サイズ、形式、残すメタデータ、保存先の順に指定します。生成条件を別ファイルにも残す場合は「JSONも保存」をオンにします。動画形式の画像や複数ページの画像は先頭フレーム・ページだけが対象です。配布前にはプロンプトやExifが含まれていないか確認してください。
+画像を複数選び「ファイル形式変換」を開きます。出力サイズ、形式、残すメタデータ、保存先の順に指定します。PNG以外の生成情報は本アプリ専用の形式です。他のアプリでも使う場合は「JSONも保存」を選びます。配布前にはプロンプトやExifが含まれていないか確認してください。
 
 ### 履歴とカタログの容量を管理する
 
