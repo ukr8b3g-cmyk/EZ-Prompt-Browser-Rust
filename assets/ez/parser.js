@@ -1244,7 +1244,19 @@
         else if (char === "{" || char === "[") { if (++depth > 128) return null; }
         else if (char === "}" || char === "]") depth--;
       }
-      try { return JSON.parse(text); } catch { return null; }
+      try {
+        // ComfyUI can store 64-bit seeds as JSON numbers, including in widget arrays.
+        if (/\d{16,}/.test(text)) {
+          return JSON.parse(text, function (key, value, context) {
+            if ((key === "seed" || key === "noise_seed" || Array.isArray(this)) &&
+                typeof value === "number" && !Number.isSafeInteger(value) && /^-?\d+$/.test(context?.source)) {
+              return context.source;
+            }
+            return value;
+          });
+        }
+        return JSON.parse(text);
+      } catch { return null; }
     }
 
     function pretty(value) {

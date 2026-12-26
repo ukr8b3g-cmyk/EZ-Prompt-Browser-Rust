@@ -65,6 +65,7 @@ const messages={
   "ネガティブプロンプト": "Negative prompt",
   "ポジティブプロンプト": "Positive prompt",
   "ポジティブをコピー": "Copy positive prompt",
+  "シードをコピー": "Copy seed",
   "ネガティブをコピー": "Copy negative prompt",
   "生成設定": "Generation settings",
   "BBoxプロンプトを一括コピー": "Copy all BBox prompts",

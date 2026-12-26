@@ -3,7 +3,7 @@ const loc=(en,ja)=>language==='ja'?ja:en;
 const helpURL='https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust#readme';
 let externalEditor='';
 const commandNames={
- favorite:['Add to Favorites','お気に入りに追加'],viewImage:['Open in Viewer','ビューアーで開く'],batch:['Batch rename…','一括リネーム…'],copyPrompt:['Copy Positive Prompt','ポジティブプロンプトをコピー'],promptView:['Open in Prompt Viewer','プロンプトビューで開く'],imagesOnly:['Select images only','画像だけ選択'],invert:['Invert selection','選択を反転'],newFolder:['New folder…','新しいフォルダー…'],copyFiles:['Copy files','ファイルをコピー'],paste:['Paste into folder','フォルダーに貼り付け'],all:['Select all','すべて選択'],explore:['Open in File Explorer','エクスプローラーで開く'],zip:['Create ZIP…','ZIP に圧縮…'],zipFolder:['Archive current folder…','現在のフォルダーを ZIP に圧縮…'],rename:['Rename…','名前の変更…'],filename:['Copy file name','ファイル名をコピー'],open:['Open image or archive…','画像・書庫を開く…'],folder:['Open folder…','フォルダーを開く…'],print:['Print image…','画像を印刷…'],send:['Send to','送る'],cut:['Cut','切り取り'],copy:['Copy to folder…','フォルダーへコピー…'],move:['Move to folder…','フォルダーへ移動…'],permanent:['Permanently delete…','完全に削除…'],delete:['Delete…','削除…'],editor:['Open in external editor','外部エディターで開く'],slides:['Start / stop slideshow','スライドショー開始・停止'],film:['Toggle filmstrip','フィルムストリップ切替'],settings:['Settings…','設定…'],compare:['Compare Selected Images','選択画像を比較'],rating:['Rating','星評価'],color:['Color label','色ラベル'],zoom:['Zoom','ズーム'],check:['Toggle check','チェック切替'],actual:['Actual size','実寸'],fit:['Fit image','画面に合わせる'],width:['Fit width','幅に合わせる'],height:['Fit height','高さに合わせる'],in:['Zoom in','拡大'],out:['Zoom out','縮小']};
+ favorite:['Add to Favorites','お気に入りに追加'],viewImage:['Open in Viewer','ビューアーで開く'],batch:['Batch rename…','一括リネーム…'],copyPrompt:['Copy Positive Prompt','ポジティブプロンプトをコピー'],copySeed:['Copy Seed','シードをコピー'],promptView:['Open in Prompt Viewer','プロンプトビューで開く'],imagesOnly:['Select images only','画像だけ選択'],invert:['Invert selection','選択を反転'],newFolder:['New folder…','新しいフォルダー…'],copyFiles:['Copy files','ファイルをコピー'],paste:['Paste into folder','フォルダーに貼り付け'],all:['Select all','すべて選択'],explore:['Open in File Explorer','エクスプローラーで開く'],zip:['Create ZIP…','ZIP に圧縮…'],zipFolder:['Archive current folder…','現在のフォルダーを ZIP に圧縮…'],rename:['Rename…','名前の変更…'],filename:['Copy file name','ファイル名をコピー'],open:['Open image or archive…','画像・書庫を開く…'],folder:['Open folder…','フォルダーを開く…'],print:['Print image…','画像を印刷…'],send:['Send to','送る'],cut:['Cut','切り取り'],copy:['Copy to folder…','フォルダーへコピー…'],move:['Move to folder…','フォルダーへ移動…'],permanent:['Permanently delete…','完全に削除…'],delete:['Delete…','削除…'],editor:['Open in external editor','外部エディターで開く'],slides:['Start / stop slideshow','スライドショー開始・停止'],film:['Toggle filmstrip','フィルムストリップ切替'],settings:['Settings…','設定…'],compare:['Compare Selected Images','選択画像を比較'],rating:['Rating','星評価'],color:['Color label','色ラベル'],zoom:['Zoom','ズーム'],check:['Toggle check','チェック切替'],actual:['Actual size','実寸'],fit:['Fit image','画面に合わせる'],width:['Fit width','幅に合わせる'],height:['Fit height','高さに合わせる'],in:['Zoom in','拡大'],out:['Zoom out','縮小']};
 const defaultBindings={imagesOnly:'Ctrl+Shift+A',invert:'Ctrl+I',newFolder:'Ctrl+Shift+N',copyFiles:'Ctrl+C',paste:'Ctrl+V',all:'Ctrl+A',rename:'F2',open:'Ctrl+O',print:'Ctrl+P',cut:'Ctrl+X',permanent:'Shift+Delete',delete:'Delete',copy:'Alt+C',move:'Alt+M',slides:'Ctrl+S',film:'F8',settings:'Alt+O',check:'M'};
 Object.assign(commandNames,{
   configureEditor:['Configure external editor…','外部エディターの設定…'],
@@ -29,7 +29,7 @@ for(const [id,key] of Object.entries(addedBindings)){
 }
 function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);if(id.startsWith('color:'))return labelNames[id.slice(6)]||loc('Clear','解除');return commandNames[id]?loc(...commandNames[id]):id;}
 const contextIcons={
- viewImage:'image',compare:'compare',explore:'explore',copyPrompt:'copy',promptView:'prompt',
+ viewImage:'image',compare:'compare',explore:'explore',copyPrompt:'copy',copySeed:'copy',promptView:'prompt',
  all:'select',imagesOnly:'image',invert:'invert',favorite:'favorite',editFavorite:'rename',removeFavorite:'unfavorite',
  check:'select',rating:'favorite',color:'color',cut:'cut',copyFiles:'copy',paste:'paste',
  delete:'delete',rename:'rename',newFolder:'new_folder',copy:'folder_copy',move:'folder_move',zip:'zip',
@@ -53,8 +53,13 @@ function available(id){
  if(!viewing&&batchEntries.size&&(id==='batch'||id==='compare'||id==='check'||id==='rating'||id==='color'||id.startsWith('rating')||id.startsWith('color:')))return false;
  if(['rename','filename','editor','print','viewImage'].includes(id)&&data&&selectedIds().length>1)return false;
  if(id==='compare')return !viewing&&selectedRows().length>=2;
- if(id==='copyPrompt'||id==='promptView')return selected>=0&&!entrySelection&&selectedIds().length===1&&
-   (promptMetaLoading||(id==='copyPrompt'?Boolean(positiveCopy):!$('generationOpen').disabled));
+ if(id==='copyPrompt'||id==='copySeed'||id==='promptView'){
+   if(selected<0||entrySelection||selectedIds().length!==1)return false;
+   if(promptMetaLoading)return true;
+   if(id==='copyPrompt')return Boolean(positiveCopy);
+   if(id==='copySeed')return Boolean(seedCopy);
+   return !$('generationOpen').disabled;
+ }
  if(['cut','copy','move','delete','send','editor','rename'].includes(id)&&data?.archive)return false;
  if(['in','out','actual','fit','width','height','zoom'].includes(id)&&!viewing)return false;
  return selected>=0;
@@ -224,7 +229,7 @@ async function runCommand(id){
  switch(id){
  case 'viewImage':enterView();break;
  case 'batch':await openRename();break;
- case 'copyPrompt':case 'promptView':return runPromptMenuAction(id);
+ case 'copyPrompt':case 'copySeed':case 'promptView':return runPromptMenuAction(id);
  case 'open':{const file=await api.openFilePicker();if(file){await openPath(file);if(data?.focus&&selected>=0)enterView();}break;}
  case 'newFolder':await editEntryName(null);break;
  case 'folder':$('pick').click();break;
@@ -263,7 +268,7 @@ async function selectionMenu(event,folder=null){
  const item=id=>({id,label:actionLabel(id)+(bindings[id]?'    '+bindings[id]:''),icon:contextIcon(id),enabled:available(id)});
  const group=(en,ja,icon,ids)=>({label:loc(en,ja),icon,children:ids.map(item)});
  const sep={separator:true};
- const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyPrompt'),item('promptView'),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
+ const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyPrompt'),item('copySeed'),item('promptView'),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
  item('cut'),item('copyFiles'),folder?{id:'paste-into:'+folder,label:loc('Paste into this folder','このフォルダーに貼り付け'),icon:'paste'}:item('paste'),item('delete'),item('rename'),sep,
  item('copy'),item('move'),item('zip'),sep,item('batch'),item('editor'),item('print'),item('filename')];
  if(available('openAssociated'))items.splice(0,2,item('openAssociated'));

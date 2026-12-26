@@ -86,6 +86,10 @@ body :is(#prefs,#aboutDialog) { background:var(--dialog-bg); color:var(--dialog-
 
 /* Inline copy controls keep labels and text readable in the narrow inspector. */
 .promptViewerRow{display:flex;justify-content:flex-start;margin-bottom:8px}
+.promptQuickActions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.promptQuickActions button{flex:1 0 auto;min-height:30px}
+#generationDialog .promptQuickActions{justify-content:flex-start}
+#generationDialog .promptQuickActions button{flex:0 0 auto}
 .promptCopyHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px}
 .promptCopyDetails{position:relative}
 .promptCopyDetails[open]>summary{padding-inline-end:36px;min-height:30px;line-height:30px}

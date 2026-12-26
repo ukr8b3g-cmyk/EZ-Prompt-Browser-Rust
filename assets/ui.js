@@ -218,7 +218,11 @@ function showDimensions(){
 function fact(name,value,id=''){
   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;if(id)dd.id=id;$('facts').append(dt,dd);
 }
-let positiveCopy='',bboxPrompt='',promptMetaLoading=false,pendingPromptMenu=null;
+function seedFromSettings(settings){
+  // Match the main Seed field only. Keep the original digits, including zero.
+  return settings?.match(/(?:^|[,\r\n])\s*Seed\s*:\s*([+-]?\d+)(?=\s*(?:[,\r\n]|$))/i)?.[1]||'';
+}
+let positiveCopy='',seedCopy='',bboxPrompt='',promptMetaLoading=false,pendingPromptMenu=null;
 function renderMeta(m={}){
   promptMetaLoading=Boolean(m.loading);
   const openViewer=$('generationOpen');
@@ -234,6 +238,10 @@ function renderMeta(m={}){
   ]).filter(value=>typeof value==='string'&&value.trim());
   const savedPrompt=m.positive||[...new Set(savedInputs)].join('\n\n');
   positiveCopy=savedPrompt;
+  seedCopy=seedFromSettings(m.settings);
+  $('quickPrompt').disabled=!positiveCopy;
+  $('quickSeed').disabled=!seedCopy;
+  $('quickSeed').title=seedCopy?'Seed: '+seedCopy:loc('No seed found','シードがありません');
   $('copyBBoxPrompt').disabled=!bboxPrompt;
   const text=m.rawPreview===false?loc('No embedded JPEG preview','埋め込みJPEGプレビューがありません'):m.error || savedPrompt || (m.loading?tr('読み込み中…'):selected<0?tr('画像を選択してください'):tr('保存されたプロンプトはありません'));
   $('positive').textContent=text;
@@ -472,9 +480,15 @@ function setPromptCopyIcon(button,run,label){
 function runPromptMenuAction(id){
   if(promptMetaLoading){pendingPromptMenu={id,version:selectionVersion};return;}
   if(id==='copyPrompt'&&positiveCopy)return copyText(positiveCopy);
+  if(id==='copySeed'){
+    if(seedCopy)return copyText(seedCopy);
+    return msg(loc('No seed found','シードがありません'));
+  }
   if(id==='promptView'&&!$('generationOpen').disabled)return $('generationOpen').click();
   msg(loc('No saved prompt information','保存されたプロンプト情報はありません'));
 }
+$('quickPrompt').onclick=()=>copyText(positiveCopy);
+$('quickSeed').onclick=()=>copyText(seedCopy);
 setPromptCopyIcon($('copy'),()=>copyText(positiveCopy));
 setPromptCopyIcon($('copyNeg'),()=>copyText($('negative').textContent));
 $('copyBBoxPrompt').onclick=()=>copyText(bboxPrompt);
@@ -580,6 +594,9 @@ function openGenerationPanel(meta,name){
   const copyAll=icon(titleRow,loc('Copy all metadata','全メタデータをコピー'),
     ()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n')));
   button(header,loc('Close','閉じる'),()=>dialog.close());
+  const quick=row(dialog,'promptQuickActions');
+  const copyPrompt=button(quick,tr('プロンプトをコピー'),()=>copyText(plain('positive')));
+  const copySeed=button(quick,tr('シードをコピー'),()=>copyText(seedFromSettings(plain('settings'))));
   const summary=section(loc('Summary','概要'));
   const dl=el('dl',summary);
   const fact=(key,value)=>{el('dt',dl,key);el('dd',dl,value);};
@@ -643,6 +660,10 @@ function openGenerationPanel(meta,name){
   }
   function updateCopyStates(){
     for(const {editor,copy} of fields)copy.disabled=!editor.value.trim();
+    copyPrompt.disabled=!plain('positive').trim();
+    const seed=seedFromSettings(plain('settings'));
+    copySeed.disabled=!seed;
+    copySeed.title=seed?'Seed: '+seed:loc('No seed found','シードがありません');
     copyAll.disabled=fields.every(({copy})=>copy.disabled);
   }
   function tryParse(text){try{return JSON.parse(text);}catch{return null;}}
