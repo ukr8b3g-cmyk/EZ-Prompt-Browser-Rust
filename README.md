@@ -2,11 +2,22 @@
 
 [日本語の使い方](#日本語)　·　[Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)　·　[MIT](LICENSE)
 
-Browse local images on Windows, find the words that produced a particular look, and copy just what you want to try next. Open **Properties** and select a thumbnail to see its histogram, prompt, seed and model.
+A fast Windows image browser and prompt viewer. Select an image to see how it was generated, then copy the settings you want to reuse.
 
 ![English interface with Favorites, a six-column thumbnail grid and the status bar](docs/screenshots/overview-en.png)
 
-**v1.1.0**　[Inspect and copy](#inspect-and-copy) · [Search](#search-a-folder) · [Compare](#compare-two-prompts) · [Batch tools](#organize-and-export) · [History](#choose-what-to-keep)
+## What you can do
+
+| Task | Features |
+| --- | --- |
+| [Browse images](#open-your-first-folder) | Scan thumbnails across subfolders, zoom in, compare images side by side or start a slideshow. |
+| [Inspect details](#inspect-and-copy) | Check the histogram and Exif data, see the model and LoRAs, and look up their sources. |
+| [Reuse prompts](#inspect-and-copy) | Copy the positive prompt or seed in one click, or pick individual words in Prompt Viewer. |
+| [Find images](#search-a-folder) | Search by prompt, model, LoRA or seed. Group images by shared settings. |
+| [Compare prompts](#compare-two-prompts) | See which words and settings changed. Copy just the additions or the shared text. |
+| [Organize files](#organize-and-export) | Rate, label, tag and annotate images. Collect picks from different folders in Image Basket. |
+| [Batch process](#organize-and-export) | Resize, convert, rename or adjust timestamps. Save generation data as JSON. |
+| [Manage history](#choose-what-to-keep) | Pin frequent copies, set retention periods, clear histories and limit the thumbnail cache. |
 
 ## Open your first folder
 
@@ -18,7 +29,7 @@ Requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/micro
 
 ## Inspect and copy
 
-Right-click a thumbnail and choose **Copy Positive Prompt** or **Copy Seed**. For individual words or settings, open **Prompt Viewer**. The model section lists recorded resources separately from the prompt. Online lookup can contact Civitai and Hugging Face. Turn off automatic lookup in Settings to keep it local.
+Open **Properties** to view the selected image’s prompt and seed. For a quick copy, right-click a thumbnail and choose **Copy Positive Prompt** or **Copy Seed**. For individual words or settings, open **Prompt Viewer**. The model section lists recorded resources separately from the prompt. Online lookup can contact Civitai and Hugging Face. Turn off automatic lookup in Settings to keep it local.
 
 ![Prompt Viewer with model, positive and negative prompts and clickable generation parameters](docs/screenshots/details-en.png)
 
@@ -74,11 +85,24 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 ## 日本語
 
-**EZ Prompt Browser Rust** は、Windowsで画像を見ながら、生成に使ったプロンプトやシードを探して再利用できる画像ブラウザーです。右上の「プロパティ」を開いて画像を選ぶと、ヒストグラム、生成情報、モデル名が表示されます。
+**EZ Prompt Browser Rust** は、Windows用の高速画像ブラウザー兼プロンプトビューアーです。画像を選ぶと、生成に使ったプロンプトやシードを確認してコピーできます。
 
 [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)
 
 ![日本語の画像一覧画面。左にお気に入り、中央に6列のサムネイル、下部にステータスバー](docs/screenshots/overview-ja.png)
+
+### できること
+
+| 目的 | 主な機能 |
+| --- | --- |
+| [画像を見る](#最初のフォルダーを開く) | サブフォルダーも含めて一覧表示。拡大、横並び比較、スライドショーにも対応 |
+| [画像情報を確認する](#プロンプトやシードをコピーする) | ヒストグラムやExif、使用モデル、LoRAを表示。配布元も検索 |
+| [プロンプトを再利用する](#プロンプトやシードをコピーする) | プロンプトやシードをワンクリックでコピー。必要な単語だけのコピーも可能 |
+| [画像を探す](#夕焼けの画像を探す) | プロンプト、モデル名、LoRA、シードで検索。同じ生成条件の画像をグループ化 |
+| [違いを比べる](#2枚の違いを見つける) | 変更した単語や生成設定を色分け。追加した語句や共通部分だけをコピー |
+| [画像を整理する](#画像をまとめて整理する) | 星、色、タグ、メモで分類。別々のフォルダーから気になる画像をバスケットに集める |
+| [まとめて処理する](#画像をまとめて整理する) | リサイズ、形式変換、名前や日時の変更を一括で実行。生成情報をJSONで保存 |
+| [履歴を管理する](#履歴とカタログの容量を管理する) | よく使うコピーを固定。履歴の保存期間を設定し、不要な履歴を一括削除 |
 
 ### 最初のフォルダーを開く
 
@@ -91,7 +115,7 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 ### プロンプトやシードをコピーする
 
-画像を右クリックすると「ポジティブプロンプトをコピー」「シードをコピー」を選べます。一部の単語だけ使いたいときは、プロンプトビューアーの「部分コピー」を開きます。下部の生成設定は値ごとにコピーできます。
+右上の「プロパティ」を開くと、選んだ画像の生成情報が表示されます。画像を右クリックすると「ポジティブプロンプトをコピー」「シードをコピー」を選べます。一部の単語だけ使いたいときは、プロンプトビューアーの「部分コピー」を開きます。下部の生成設定は値ごとにコピーできます。
 
 ![プロンプトビューアーの上部にコピー操作と使用モデル、下部に生成設定](docs/screenshots/details-ja.png)
 
@@ -123,7 +147,7 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 この例では `amber sunset` が `blue hour` に変わり、シードも72461から72462に変わっています。光の表現だけ試すなら「追加部分をコピー」、山と森の描写を再利用するなら「共通部分をコピー」を選びます。
 
-### 画像をまとめて整理・変換する
+### 画像をまとめて整理する
 
 星評価、色ラベル、カテゴリー、タグ、メモで候補を整理できます。別々のフォルダーから集めるときは「バスケットに追加」を使います。一括リネームでは `{model}_{seed}_###` のようにモデル名、シード、連番を組み合わせ、変更後の名前を確認してから実行できます。
 
