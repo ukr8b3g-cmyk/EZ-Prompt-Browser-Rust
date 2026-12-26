@@ -2,9 +2,9 @@
 
 [日本語の使い方](#日本語)　·　[Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)　·　[MIT](LICENSE)
 
-Browse local images on Windows, find the words that produced a particular look, and copy just what you want to try next. Select a thumbnail to see its histogram, prompt, seed and model in **Properties**.
+Browse local images on Windows, find the words that produced a particular look, and copy just what you want to try next. Open **Properties** and select a thumbnail to see its histogram, prompt, seed and model.
 
-![Manage and Properties showing 15 landscape variations, an RGB histogram and prompt controls](docs/screenshots/overview-en.jpg)
+![English interface with Favorites, a six-column thumbnail grid and the status bar](docs/screenshots/overview-en.png)
 
 **v1.1.0**　[Inspect and copy](#inspect-and-copy) · [Search](#search-a-folder) · [Compare](#compare-two-prompts) · [Batch tools](#organize-and-export) · [History](#choose-what-to-keep)
 
@@ -74,11 +74,11 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 ## 日本語
 
-**EZ Prompt Browser Rust** は、Windowsで画像を見ながら、生成に使ったプロンプトやシードを探して再利用できる画像ブラウザーです。サムネイルをクリックすると、右の「プロパティ」にヒストグラム、生成情報、モデル名が表示されます。
+**EZ Prompt Browser Rust** は、Windowsで画像を見ながら、生成に使ったプロンプトやシードを探して再利用できる画像ブラウザーです。右上の「プロパティ」を開いて画像を選ぶと、ヒストグラム、生成情報、モデル名が表示されます。
 
 [セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)
 
-![画像一覧とプロパティ。右上にヒストグラム、中央にプロンプトとシードのコピーボタン](docs/screenshots/overview-ja.jpg)
+![日本語の画像一覧画面。左にお気に入り、中央に6列のサムネイル、下部にステータスバー](docs/screenshots/overview-ja.png)
 
 ### 最初のフォルダーを開く
 
