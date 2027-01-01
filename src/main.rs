@@ -17,7 +17,6 @@ use std::{
 };
 type Reply = Result<Value, String>;
 static BROWSE: OnceLock<Mutex<browse::Browse>> = OnceLock::new();
-static PREFS: OnceLock<Mutex<Value>> = OnceLock::new();
 pub fn profile() -> PathBuf {
     env::var_os("EZ_RUST_PROFILE")
         .map(PathBuf::from)
@@ -43,28 +42,41 @@ pub fn assets() -> PathBuf {
     }
     installed
 }
-fn settings() -> &'static Mutex<Value> {
-    PREFS.get_or_init(||{
- let mut p=json!({"rendererMode":"auto","outputColor":"auto","resident":false,"language":"en","fileConflict":"rename","deleteMode":"trash","confirmFileDelete":true,"confirmFolderDelete":true,"zip":true,"rar":true});
- if let Some(saved)=fs::read(profile().join("desktop-options.json")).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok()){
- if let Some(obj)=saved.as_object(){for(k,v)in obj{p[k]=v.clone()}}}Mutex::new(p)
- })
+// A process may outlive changes made in another window. Read the current
+// atomic file and merge just the requested key under a cross-process lock.
+fn default_preferences() -> Value {
+    json!({"rendererMode":"auto","outputColor":"auto","resident":false,"language":"en","fileConflict":"rename","deleteMode":"trash","confirmFileDelete":true,"confirmFolderDelete":true,"zip":true,"rar":true})
+}
+fn read_preferences() -> std::io::Result<Value> {
+    let mut prefs = default_preferences();
+    match fs::read(profile().join("desktop-options.json")) {
+        Ok(bytes) => {
+            let saved: serde_json::Map<String, Value> = serde_json::from_slice(&bytes)?;
+            prefs.as_object_mut().unwrap().extend(saved);
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
+    }
+    Ok(prefs)
 }
 pub fn preferences() -> Value {
-    settings().lock().unwrap().clone()
+    read_preferences().unwrap_or_else(|_| default_preferences())
+}
+fn profile_lock(name: &str) -> std::io::Result<fs::File> {
+    let dir = profile();
+    fs::create_dir_all(&dir)?;
+    fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join(name))
 }
 pub fn set_preference(key: &str, value: Value) -> Result<(), String> {
-    let mut prefs = settings().lock().unwrap();
-    let mut next = prefs.clone();
+    let lock = profile_lock("desktop-options.lock").map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
+    let mut next = read_preferences().map_err(|e| e.to_string())?;
     next[key] = value;
     let dir = profile();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let tmp = dir.join("desktop-options.tmp");
     fs::write(&tmp, serde_json::to_vec(&next).unwrap())
         .and_then(|_| fs::rename(tmp, dir.join("desktop-options.json")))
-        .map_err(|e| e.to_string())?;
-    *prefs = next;
-    Ok(())
+        .map_err(|e| e.to_string())
 }
 fn handle_pref(a: &[Value]) -> Reply {
     let k = a.first().and_then(Value::as_str).ok_or("Missing key")?;

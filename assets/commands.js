@@ -7,6 +7,7 @@ const commandNames={
 const defaultBindings={imagesOnly:'Ctrl+Shift+A',invert:'Ctrl+I',newFolder:'Ctrl+Shift+N',copyFiles:'Ctrl+C',paste:'Ctrl+V',all:'Ctrl+A',rename:'F2',open:'Ctrl+O',print:'Ctrl+P',cut:'Ctrl+X',permanent:'Shift+Delete',delete:'Delete',copy:'Alt+C',move:'Alt+M',slides:'Ctrl+S',film:'F8',settings:'Alt+O',check:'M'};
 const generationCommands=['promptSearch','sameGeneration','groupGeneration','promptDiff','partialPrompt','copyHistory'];
 Object.assign(commandNames,{
+  copyGeneration:['Copy all generation data','生成情報をすべてコピー'],
   promptSearch:['Search prompts…','プロンプト検索…'],sameGeneration:['Find matching settings…','同じ生成条件の画像を検索…'],
   groupGeneration:['Group by generation settings…','生成条件でグループ化…'],promptDiff:['Compare prompts…','プロンプト差分比較…'],
   partialPrompt:['Copy part of a prompt…','プロンプト部分コピー…'],copyHistory:['Copy history…','コピー履歴…'],
@@ -29,7 +30,7 @@ for(let n=0;n<=5;n++)defaultBindings['rating'+n]='Ctrl+'+n;
 const viewImageBindings={nextImage:'PageDown',previousImage:'PageUp',firstImage:'Home',lastImage:'End'};
 const viewZoomBindings={in:'Num +',out:'Num -',actual:'Num /',fit:'Num *'};
 const addedBindings={
- copyPrompt:'Ctrl+Shift+C',copySeed:'Ctrl+Alt+C',promptView:'Ctrl+Shift+P',copyHistory:'Ctrl+Shift+H',promptSearch:'Ctrl+Shift+F',promptDiff:'Ctrl+Shift+D',
+ copyGeneration:'Ctrl+Alt+G',copyPrompt:'Ctrl+Shift+C',copySeed:'Ctrl+Alt+C',promptView:'Ctrl+Shift+P',copyHistory:'Ctrl+Shift+H',promptSearch:'Ctrl+Shift+F',promptDiff:'Ctrl+Shift+D',
  ...viewImageBindings,...viewZoomBindings,compare:'Ctrl+Alt+R',editor:'Ctrl+Alt+X',help:'F1'};
 Object.assign(defaultBindings,addedBindings);
 const savedBindings=saved('commandKeys',{});
@@ -40,7 +41,7 @@ for(const [id,key] of Object.entries(addedBindings)){
 function actionLabel(id){if(/^rating[0-5]$/.test(id))return '★ '+id.slice(-1);if(id.startsWith('color:'))return labelNames[id.slice(6)]||loc('Clear','解除');return commandNames[id]?loc(...commandNames[id]):id;}
 const contextIcons={
  promptSearch:'prompt',sameGeneration:'image',groupGeneration:'tag',promptDiff:'compare',partialPrompt:'copy',copyHistory:'copy',
- viewImage:'image',compare:'compare',explore:'explore',copyPrompt:'copy',copySeed:'copy',promptView:'prompt',
+ viewImage:'image',compare:'compare',explore:'explore',copyGeneration:'copy',copyPrompt:'copy',copySeed:'copy',promptView:'prompt',
  all:'select',imagesOnly:'image',invert:'invert',favorite:'favorite',editFavorite:'rename',removeFavorite:'unfavorite',
  check:'select',rating:'favorite',color:'color',cut:'cut',copyFiles:'copy',paste:'paste',
  delete:'delete',rename:'rename',newFolder:'new_folder',copy:'folder_copy',move:'folder_move',zip:'zip',
@@ -72,9 +73,10 @@ function available(id){
  if(!viewing&&batchEntries.size&&(id==='batch'||id==='compare'||id==='check'||id==='rating'||id==='color'||id.startsWith('rating')||id.startsWith('color:')))return false;
  if(['rename','filename','editor','print','viewImage'].includes(id)&&data&&selectedIds().length>1)return false;
  if(id==='compare')return !viewing&&selectedRows().length>=2;
- if(id==='copyPrompt'||id==='copySeed'||id==='promptView'){
+ if(id==='copyGeneration'||id==='copyPrompt'||id==='copySeed'||id==='promptView'){
    if(selected<0||entrySelection||selectedIds().length!==1)return false;
    if(promptMetaLoading)return true;
+   if(id==='copyGeneration')return !$('quickGeneration').disabled;
    if(id==='copyPrompt')return Boolean(positiveCopy);
    if(id==='copySeed')return Boolean(seedCopy);
    return !$('generationOpen').disabled;
@@ -221,7 +223,7 @@ async function runCommand(id){
    if(value){put('favoriteNames',{...saved('favoriteNames',{}),[key]:value});await renderSide();}
    return;
  }
- if(id.startsWith('unfavorite:')){const path=id.slice(11);extras=extras.filter(f=>!comparePath(f.path,path));put('favorites',extras);put('hiddenFavorites',[...new Set([...saved('hiddenFavorites',[]),reviewKey(path)])]);return renderSide();}
+ if(id.startsWith('unfavorite:')){const path=id.slice(11);extras=saved('favorites',[]).filter(f=>!comparePath(f.path,path));put('favorites',extras);put('hiddenFavorites',[...new Set([...saved('hiddenFavorites',[]),reviewKey(path)])]);return renderSide();}
  if(id.startsWith('folder-explorer:'))return await api.exploreDir(id.slice(16));
  if(id.startsWith('folder-zip:'))return archiveDialog(id.slice(11),data?.sourceId,[]);
  if(id==='favorite'){if(!available(id))return;if(entrySelection)addFavorite(entrySelection);else if(data?.visible[selected])addFavorite({name:data.files[selected].split(/[\\/]/).pop(),path:data.visible[selected].key});return;}
@@ -255,7 +257,7 @@ async function runCommand(id){
  switch(id){
  case 'viewImage':enterView();break;
  case 'batch':await openRename();break;
- case 'copyPrompt':case 'copySeed':case 'promptView':return runPromptMenuAction(id);
+ case 'copyGeneration':case 'copyPrompt':case 'copySeed':case 'promptView':return runPromptMenuAction(id);
  case 'open':{const file=await api.openFilePicker();if(file){await openPath(file);if(data?.focus&&selected>=0)enterView();}break;}
  case 'newFolder':await editEntryName(null);break;
  case 'folder':$('pick').click();break;
@@ -304,7 +306,7 @@ async function selectionMenu(event,folder=null){
  const item=id=>({id,label:actionLabel(id)+(bindings[id]?'    '+bindings[id]:''),icon:contextIcon(id),enabled:available(id)});
  const group=(en,ja,icon,ids)=>({label:loc(en,ja),icon,children:ids.map(item)});
  const sep={separator:true};
- const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyPrompt'),item('copySeed'),item('promptView'),group('Prompts','生成情報','prompt',generationCommands),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
+ const items=[item('viewImage'),item('compare'),item('explore'),sep,item('copyGeneration'),item('copyPrompt'),item('copySeed'),item('promptView'),group('Prompts','生成情報','prompt',generationCommands),sep,group('Select','選択','select',['all','imagesOnly','invert']),item('favorite'),{label:loc('Ratings and labels','評価とラベル'),icon:'tag',children:[item('check'),group('Rating','星評価','favorite',Object.keys(defaultBindings).filter(id=>id.startsWith('rating'))),group('Color label','色ラベル','color',['color:',...Object.keys(labelNames).map(k=>'color:'+k)])]},sep,
  item('cut'),item('copyFiles'),folder?{id:'paste-into:'+folder,label:loc('Paste into this folder','このフォルダーに貼り付け'),icon:'paste'}:item('paste'),item('delete'),item('rename'),sep,
  item('copy'),item('move'),item('zip'),sep,group('Batch','一括処理','image',['resize','convert','timestamps','batch']),item('annotate'),item('addBasket'),item('editor'),item('print'),item('filename')];
  if(available('openAssociated'))items.splice(0,2,item('openAssociated'));
@@ -315,7 +317,7 @@ const menuGroups={
  file:['open','folder','newFolder','explore',null,'zip','zipFolder',null,'print','send'],
  edit:['cut','copyFiles','paste',null,'rename','delete','permanent','filename','copy','move',null,'all','imagesOnly','invert',null,'check','rating','color'],
  view:['nextImage','previousImage','firstImage','lastImage',null,'compare','zoom','film','slides',null,'histogram','navigator'],
- prompts:generationCommands,
+ prompts:['copyGeneration','copyPrompt','copySeed',null,...generationCommands],
  batch:['resize','convert','timestamps','batch'],
  tools:['annotate','library','addBasket','basket',null,'externalEditors',null,'settings'],
  help:['help','about']
@@ -430,7 +432,7 @@ function editEntryName(entry){
  d.append(title,error,save,button(loc('Cancel','キャンセル'),()=>d.close()));input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save.click();}};document.body.append(d);d.onclose=()=>d.remove();d.showModal();input.select();
 }
 function clearEntrySelection(){entrySelection=null;$('folderEntries').querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false');}
-function addFavorite(file){put('hiddenFavorites',saved('hiddenFavorites',[]).filter(k=>k!==reviewKey(file.path)));if(![...extras,...imported].some(f=>comparePath(f.path,file.path)))extras.push({name:file.name,path:file.path});put('favorites',extras);sideTab='fav';void renderSide();}
+function addFavorite(file){extras=saved('favorites',[]);put('hiddenFavorites',saved('hiddenFavorites',[]).filter(k=>k!==reviewKey(file.path)));if(![...extras,...imported].some(f=>comparePath(f.path,file.path)))extras.push({name:file.name,path:file.path});put('favorites',extras);sideTab='fav';void renderSide();}
 const coverQueue=new Set();
 let loadingCovers=false;
 const coverObserver=new IntersectionObserver(entries=>{

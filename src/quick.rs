@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex, OnceLock};
 use std::thread;
 use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::event_loop::EventLoopWindowTarget;
@@ -47,7 +47,12 @@ pub fn stop() {
         clear(&mut h);
     }
 }
+static OWNER: AtomicBool = AtomicBool::new(false);
+pub fn set_owner(owner: bool) {
+    OWNER.store(owner, Ordering::Release);
+}
 pub fn configure(prefs: Option<&Value>, formats: Option<&Value>) -> Result<(), String> {
+    if !OWNER.load(Ordering::Acquire) { return Ok(()); }
     let prefs = prefs.unwrap_or(&Value::Null);
     let flags = ["space", "middle"]
         .into_iter()

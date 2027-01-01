@@ -2,14 +2,12 @@ use super::Action;
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::Write,
+    io::{Read, Write},
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        fs::OpenOptionsExt,
     },
     path::{Path, PathBuf},
     thread,
-    time::{Duration, Instant},
 };
 use tao::event_loop::EventLoopProxy;
 use windows::{
@@ -20,7 +18,7 @@ use windows::{
         UI::{
             Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::{
-                AllowSetForegroundWindow, GetWindowThreadProcessId, SendMessageTimeoutW,
+                AllowSetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SendMessageTimeoutW,
                 SMTO_ABORTIFHUNG, WM_COPYDATA,
             },
         },
@@ -30,46 +28,65 @@ use windows::{
 const KEY: usize = 0x455a5253;
 
 pub(super) struct Instance {
-    lock: File,
+    _lease: File,
     window: Option<(HWND, Box<EventLoopProxy<Action>>)>,
 }
 
+pub(super) enum Launch {
+    Owner(Instance),
+    Additional(File),
+    Handled,
+}
+
 impl Instance {
-    // Windows share modes give each profile an atomic owner. A crashed process
-    // releases the handle, so the next launch can immediately replace its record.
-    pub fn claim(profile: &Path, file: Option<&Path>) -> Result<Option<Self>, String> {
-        let path = profile.join("instance.lock");
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            match OpenOptions::new()
-                .create(true)
-                .truncate(true)
-                .write(true)
-                .share_mode(1)
-                .open(&path)
-            {
-                Ok(lock) => return Ok(Some(Self { lock, window: None })),
-                Err(e) if e.raw_os_error() == Some(32) => {}
-                Err(e) => return Err(e.to_string()),
-            }
-            if let Some((pid, hwnd)) = fs::read_to_string(&path).ok().and_then(|s| {
-                let (pid, h) = s.trim().split_once(' ')?;
-                Some((
-                    pid.parse::<u32>().ok()?,
-                    HWND(h.parse::<isize>().ok()? as *mut _),
-                ))
-            }) {
-                if forward(pid, hwnd, file) {
-                    return Ok(None);
-                }
-            }
-            if Instant::now() >= deadline {
-                return Err("The running Rust viewer did not respond.".into());
-            }
-            thread::sleep(Duration::from_millis(75));
-        }
+    pub fn new(lease: File) -> Self {
+        Self { _lease: lease, window: None }
     }
-    pub fn attach(&mut self, hwnd: isize, proxy: EventLoopProxy<Action>) -> Result<(), String> {
+
+    // Only tray / Explorer previews need an owner. Each visible browser has
+    // its own process and Browse state, with a common WebView2 data directory.
+    pub fn claim(profile: &Path, file: Option<&Path>, flags: &mut [u8; 2]) -> std::io::Result<Launch> {
+        let open = |name: &str| OpenOptions::new().create(true).truncate(false)
+            .read(true).write(true).open(profile.join(name));
+        // Serialize only the choice of WebView2 startup options. Changes to
+        // renderer and color settings take effect after all windows exit.
+        let mut session = open("webview-session.lock")?;
+        session.lock()?;
+        let lease = open("services.lock")?;
+        match lease.try_lock() {
+            Ok(()) => {
+                session.write_all(flags)?;
+                fs::write(profile.join("instance.lock"), "")?;
+                return Ok(Launch::Owner(Self::new(lease)));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => session.read_exact(flags)?,
+            Err(std::fs::TryLockError::Error(e)) => return Err(e),
+        }
+        drop(session);
+        if std::env::args_os().any(|a| a == "--login-start") {
+            return Ok(Launch::Handled);
+        }
+        // A hidden resident window is reused. A visible or minimized window
+        // keeps its own selection even when a new image was passed on launch.
+        if let Some((pid, hwnd)) = fs::read_to_string(profile.join("instance.lock")).ok().and_then(|s| {
+            let (pid, h) = s.trim().split_once(' ')?;
+            Some((pid.parse::<u32>().ok()?, HWND(h.parse::<isize>().ok()? as *mut _)))
+        }) {
+            if !unsafe { IsWindowVisible(hwnd) }.as_bool() && forward(pid, hwnd, file) {
+                return Ok(Launch::Handled);
+            }
+        }
+        Ok(Launch::Additional(lease))
+    }
+
+    pub fn wait_for_owner(lease: File, proxy: EventLoopProxy<Action>) {
+        thread::spawn(move || {
+            if lease.lock().is_ok() {
+                let _ = proxy.send_event(Action::TakeOver(lease));
+            }
+        });
+    }
+    pub fn attach(&mut self, profile: &Path, hwnd: isize, proxy: EventLoopProxy<Action>) -> Result<(), String> {
         let window = HWND(hwnd as *mut _);
         let cb = Box::new(proxy);
         if !unsafe {
@@ -80,8 +97,7 @@ impl Instance {
             return Err("Could not register the Rust viewer window.".into());
         }
         self.window = Some((window, cb));
-        write!(self.lock, "{} {}", std::process::id(), hwnd)
-            .and_then(|_| self.lock.flush())
+        fs::write(profile.join("instance.lock"), format!("{} {}", std::process::id(), hwnd))
             .map_err(|e| e.to_string())
     }
 }

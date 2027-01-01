@@ -24,7 +24,11 @@
     if(id!==null)events.get('menuChoice')?.(id);
   };
   api.pathOf=file=>file.path||'';
-  api.setSystemOption=async(k,v)=>{await invoke('setSystemOption',k,v);if(k==='language')location.reload();};
+  api.setSystemOption=async(k,v)=>{await invoke('setSystemOption',k,v);if(k==='language')location.reload();
+    else if(k==='resident'||k==='alwaysOnTop')localStorage.setItem('ezWindowOption',JSON.stringify([k,v,crypto.randomUUID()]));};
+  addEventListener('storage',e=>{
+    if(e.key==='ezWindowOption')api.systemOptions().catch(console.error);
+  });
   api.peek=(id,index)=>invoke('peek',id,index);
   api.endPeek=()=>invoke('endPeek');
   api.printImage=async(id,index)=>{

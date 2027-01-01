@@ -514,6 +514,15 @@ fn uid() -> String {
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
 }
+// Never recover another window's live copy/move as an interrupted operation.
+fn lock_journal() -> Out<Option<fs::File>> {
+    let lock = crate::profile_lock("file-operation.lock").map_err(error)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(error(e)),
+    }
+}
 fn journal() -> PathBuf {
     crate::profile().join("file-operation.json")
 }
@@ -1004,6 +1013,10 @@ fn transfer(owner: isize, b: &Browse, args: &[Value]) -> Out<Value> {
     execute(rows, &mode)
 }
 fn execute(rows: Vec<Value>, mode: &str) -> Out<Value> {
+    let _lock = lock_journal()?.ok_or_else(|| localized(
+        "A file operation is in progress. Try again shortly.",
+        "ファイル操作中です。少し待ってからもう一度お試しください。",
+    ))?;
     if !pending()?.is_null() {
         return Err("Previous file operation is awaiting confirmation".into());
     }
@@ -1490,12 +1503,17 @@ pub fn call(owner: isize, name: &str, args: &[Value], b: &Browse) -> Option<Out<
                 return publish_receipt(execute(rows, "rename")?);
             }
             "ackRename" => {
+                let lock = crate::profile_lock("file-operation.lock").map_err(error)?;
+                lock.lock().map_err(error)?;
                 let current = pending()?;
                 if !current.is_null() && current["id"] == *argument(args, 0)? {
                     fs::remove_file(journal()).map_err(error)?;
                 }
             }
-            "resumeRename" => return publish_receipt(reconcile(pending()?)?),
+            "resumeRename" => {
+                let Some(_lock) = lock_journal()? else { return Ok(Value::Null) };
+                return publish_receipt(reconcile(pending()?)?);
+            }
             "transferFiles" => return publish_receipt(transfer(owner, b, args)?),
             "zipSelection" => return zip(owner, b, args),
             _ => unreachable!(),

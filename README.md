@@ -1,6 +1,6 @@
 # EZ Prompt Browser Rust
 
-[日本語の使い方](#日本語)　·　[Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)　·　[MIT](LICENSE)
+[日本語の使い方](#日本語)　·　[Windows Setup](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/EZ-Prompt-Browser-Rust-1.1.1-Windows-x64-Setup.exe)　·　[Windows ZIP](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/EZ-Prompt-Browser-Rust-1.1.1-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/SHA256SUMS.txt)　·　[MIT](LICENSE)
 
 A fast Windows image browser and prompt viewer. Select an image to see how it was generated, then copy the settings you want to reuse.
 
@@ -40,7 +40,11 @@ A fast Windows image browser and prompt viewer. Select an image to see how it wa
 2. Choose a folder in the tree or paste its path into the address bar. Select an image that contains generation metadata. The examples below use sample PNGs with A1111 parameters. Available fields depend on what the original app saved.
 3. Press **Enter** to switch between Manage and View. Use the wheel to step through images and **Ctrl + wheel** to zoom. Drag the rectangle in the navigator to move around a magnified image. Right-click the status bar to choose which fields appear there.
 
+Launch the app again to open another window. Each window keeps its own folder and selection. Favorites are shared. If the app is hidden in the notification area, launching it restores that window first.
+
 ## Inspect and copy
+
+Choose **Copy all generation data** in Properties, the image context menu, the Prompts menu or Prompt Viewer. This copies the prompt, negative prompt and generation settings together as plain text. Prompt Viewer copies your current edits.
 
 Open **Properties** to view the selected image’s prompt and seed. For a quick copy, right-click a thumbnail and choose **Copy Positive Prompt** or **Copy Seed**. For individual words or settings, open **Prompt Viewer**. The model section lists recorded resources separately from the prompt. Online lookup can contact Civitai and Hugging Face. Turn off automatic lookup in Settings to keep it local.
 
@@ -48,6 +52,7 @@ Open **Properties** to view the selected image’s prompt and seed. For a quick 
 
 | Default shortcut | Action |
 | --- | --- |
+| Ctrl + Alt + G | Copy all generation data |
 | Ctrl + Shift + C | Copy the positive prompt |
 | Ctrl + Alt + C | Copy the seed |
 | Ctrl + Shift + P | Open Prompt Viewer |
@@ -100,7 +105,7 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 **EZ Prompt Browser Rust** は、Windows用の高速画像ブラウザー兼プロンプトビューアーです。画像を選ぶと、生成に使ったプロンプトやシードを確認してコピーできます。
 
-[セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64-Setup.exe)　·　[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/EZ-Prompt-Browser-Rust-1.1.0-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.0/SHA256SUMS.txt)
+[セットアップ版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/EZ-Prompt-Browser-Rust-1.1.1-Windows-x64-Setup.exe)　·　[ZIP版](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/EZ-Prompt-Browser-Rust-1.1.1-Windows-x64.zip)　·　[SHA-256](https://github.com/ukr8b3g-cmyk/EZ-Prompt-Browser-Rust/releases/download/v1.1.1/SHA256SUMS.txt)
 
 ![日本語の画像一覧画面。左にお気に入り、中央に6列のサムネイル、下部にステータスバー](docs/screenshots/overview-ja.png)
 
@@ -139,7 +144,11 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 3. 左のツリーからフォルダーを選ぶか、アドレス欄にパスを貼り付けます。下の例では、生成条件を埋め込んだ風景画像を15枚使っています。表示できる項目は画像に記録された内容によって変わります。
 4. **Enter** で一覧とビューアーを切り替えます。ホイールで前後の画像に移動し、**Ctrl＋ホイール** で拡大します。拡大中はナビゲーターの枠をドラッグして表示位置を調整できます。下部のステータスバーは右クリックで表示項目を選べます。
 
+アプリをもう一度起動すると、別のウィンドウが開きます。フォルダーと選択画像はウィンドウごとに独立し、お気に入りは共有します。通知領域に常駐して画面を閉じている場合は、先にその画面が開きます。
+
 ### プロンプトやシードをコピーする
+
+「生成情報をすべてコピー」を選ぶと、プロンプト、ネガティブプロンプト、生成設定をまとめてテキストでコピーできます。プロパティ、画像の右クリック、上部の「生成情報」メニュー、プロンプトビューアーから使えます。プロンプトビューアーでは編集中の内容をコピーします。
 
 右上の「プロパティ」を開くと、選んだ画像の生成情報が表示されます。画像を右クリックすると「ポジティブプロンプトをコピー」「シードをコピー」を選べます。一部の単語だけ使いたいときは、プロンプトビューアーの「部分コピー」を開きます。下部の生成設定は値ごとにコピーできます。
 
@@ -149,6 +158,7 @@ The installer, ZIP and checksums are written to `dist`. Generation metadata comp
 
 | 初期ショートカット | 操作 |
 | --- | --- |
+| Ctrl + Alt + G | 生成情報をすべてコピー |
 | Ctrl + Shift + C | ポジティブプロンプトをコピー |
 | Ctrl + Alt + C | シードをコピー |
 | Ctrl + Shift + P | プロンプトビューアーを開く |

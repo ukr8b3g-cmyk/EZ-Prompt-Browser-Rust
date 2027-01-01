@@ -87,9 +87,12 @@ function drawHeaders(layout,list){
     const h=document.createElement('div');h.className='groupHead';h.style.top=g.top+'px';h.textContent=g.label;space.append(h);
   }
 }
+window.addEventListener('storage',({key})=>{
+  if(key==='folderSort')Object.assign(folderSort,saved(key,{}));
+});
 function changeSort(){
   const c=criteria(),sort={sort:c.sort,desc:c.desc,group:c.group};
-  if(data){folderSort[data.dir.toLowerCase()]=sort;put('folderSort',folderSort);}put('globalSort',sort);applyList();
+  if(data){folderSort[data.dir.toLowerCase()]=sort;put('folderSort',{...saved('folderSort',{}),[data.dir.toLowerCase()]:sort});}put('globalSort',sort);applyList();
 }
 function refreshFolder(){
   if(!data)return;
@@ -222,7 +225,7 @@ $('listing').addEventListener('scroll',()=>{clearTimeout(sessionTimer);sessionTi
 for(const [id,value] of Object.entries(options)){
   const input=$(id);if(!input)continue;
   if(typeof value==='boolean')input.checked=value;else input.value=value;
-  input.onchange=()=>{options[id]=input.type==='checkbox'?input.checked:input.type==='range'?input.valueAsNumber:input.value;put('options',options);
+  input.onchange=()=>{options[id]=input.type==='checkbox'?input.checked:input.type==='range'?input.valueAsNumber:input.value;put('options',{...saved('options',{}),[id]:options[id]});
     if(id==='homeDir')home=options.homeDir||systemHome;
     if(id==='autoLookup'||id==='modelDir')displayResources(shownResources);
     if(viewing){

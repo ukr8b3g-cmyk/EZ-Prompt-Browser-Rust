@@ -220,6 +220,13 @@ function seedFromSettings(settings){
   // Match the main Seed field only. Keep the original digits, including zero.
   return settings?.match(/(?:^|[,\r\n])\s*Seed\s*:\s*([+-]?\d+)(?=\s*(?:[,\r\n]|$))/i)?.[1]||'';
 }
+function generationText(positive,negative,settings){
+  return [positive,negative?.trim()?'Negative prompt: '+negative:'',settings].filter(s=>s?.trim()).join('\n');
+}
+function copyGeneration(positive,negative,settings){
+  const text=generationText(positive,negative,settings);
+  if(text)return copyText(text,'all');
+}
 let positiveCopy='',seedCopy='',bboxPrompt='',promptMetaLoading=false,pendingPromptMenu=null;
 let currentDepth=null;
 function renderMeta(m={}){
@@ -239,6 +246,7 @@ function renderMeta(m={}){
   generationTools.propertyParams(m.settings||'');
   positiveCopy=savedPrompt;
   seedCopy=seedFromSettings(m.settings);
+  $('quickGeneration').disabled=promptMetaLoading||![savedPrompt,m.negative,m.settings].some(s=>s?.trim());
   $('quickPrompt').disabled=!positiveCopy;
   $('quickSeed').disabled=!seedCopy;
   $('quickSeed').title=seedCopy?'Seed: '+seedCopy:loc('No seed found','シードがありません');
@@ -434,6 +442,20 @@ async function renderSide(revealCurrent=false){
   }
   if(gen===sideVersion && !(sideTab==='tree' && revealCurrent))body.scrollTop=top;
 }
+window.addEventListener('storage',({key})=>{
+  if(key==='favorites')extras=saved('favorites',[]);
+  if(key==='tabs'){
+    tabs=saved('tabs',[]);
+    if(!['tree','fav'].includes(sideTab)&&!tabs.some(t=>t.id===sideTab))sideTab='fav';
+  }
+  if(key==='favoriteThumbSizes')Object.assign(favoriteSizes,saved(key,{}));
+  if(key==='treeFirst')$('treeFirst').checked=saved(key,true);
+  if(['favorites','favoriteOrder','hiddenFavorites','favoriteNames','tabs','tabOrder','treeFirst'].includes(key))void renderSide();
+  if(key==='shellSpace'||key==='shellMiddle'){
+    $(key).checked=saved(key,false);
+    config().catch(failure);
+  }
+});
 const favoriteSizes=saved('favoriteThumbSizes',{});
 function sizeFavorite(dir){
   const key=reviewKey(dir||'').replace(/\\$/,'');
@@ -446,7 +468,7 @@ function restoreThumbSize(dir){
 }
 function resizeThumb(newSize){
   const anchor=Math.floor($('listing').scrollTop/rowHeight)*cols;
-  scale=Math.max(80,Math.min(280,Number(newSize)));$('size').value=scale;const favorite=sizeFavorite(data?.dir);if(favorite){favoriteSizes[favorite]=scale;put('favoriteThumbSizes',favoriteSizes);}else if(data)put('thumbnailSize',scale);updateSizeButtons();
+  scale=Math.max(80,Math.min(280,Number(newSize)));$('size').value=scale;const favorite=sizeFavorite(data?.dir);if(favorite){favoriteSizes[favorite]=scale;put('favoriteThumbSizes',{...saved('favoriteThumbSizes',{}),[favorite]:scale});}else if(data)put('thumbnailSize',scale);updateSizeButtons();
   if(data&&!viewing){draw();if(selected>=0)reveal(selected);else if(data.files.length)$('listing').scrollTop=gridLayout(cols,rowHeight).y(Math.min(anchor,data.files.length-1));draw();}
 }
 $('listing').addEventListener('scroll',scheduleDraw);
@@ -496,6 +518,7 @@ function setPromptCopyIcon(button,run,label){
 }
 function runPromptMenuAction(id){
   if(promptMetaLoading){pendingPromptMenu={id,version:selectionVersion};return;}
+  if(id==='copyGeneration'&&!$('quickGeneration').disabled)return copyGeneration(positiveCopy,$('negative').textContent,$('settings').textContent);
   if(id==='partialPrompt'&&(positiveCopy||$('negative').textContent))return generationTools.partial(positiveCopy,$('negative').textContent);
   if(id==='copyPrompt'&&positiveCopy)return copyText(positiveCopy,'positive');
   if(id==='copySeed'){
@@ -505,6 +528,7 @@ function runPromptMenuAction(id){
   if(id==='promptView'&&!$('generationOpen').disabled)return $('generationOpen').click();
   msg(loc('No saved prompt information','保存されたプロンプト情報はありません'));
 }
+$('quickGeneration').onclick=()=>runPromptMenuAction('copyGeneration');
 $('quickPrompt').onclick=()=>copyText(positiveCopy,'positive');
 $('quickSeed').onclick=()=>copyText(seedCopy,'Seed');
 setPromptCopyIcon($('copy'),()=>copyText(positiveCopy,'positive'));
@@ -541,7 +565,7 @@ document.addEventListener('drop',async e=>{
   try{
     if(e.target.closest('#sidebar')){
       for(const p of paths)addFavorite({name:p.split(/[\\/]/).filter(Boolean).pop()||p,path:p});
-      put('favorites',extras);sideTab='fav';void renderSide();
+      sideTab='fav';void renderSide();
     }else if(e.target.closest('#listing')&&data&&!data.archive){
       const child=e.target.closest('.fileEntry')?.entry;const dest=child?.directory?child.path:data.dir;
       const volume=p=>(p.match(/^(?:[a-z]:|[\\/]{2}[^\\/]+[\\/][^\\/]+)/i)?.[0]||'').replaceAll('/','\\').toLowerCase();
@@ -566,6 +590,7 @@ api.onBrowserDrop(async ({token,x,y})=>{
 });
 api.onFullscreen(reflectFullscreen);
 async function start(){
+  $('quickGeneration').textContent=actionLabel('copyGeneration');
   await historyDesk.init();await setupOrganize();await setupDisplay();await setupCommands();
   resizeThumb(scale);showProperties();
   const initial=await api.startup();systemHome=initial.home;home=options.homeDir||systemHome;imported=sortSideItems(initial.favorites);
@@ -610,8 +635,8 @@ function openGenerationPanel(meta,name){
     const b=el('button',parent);b.type='button';b.className='promptCopyIcon';
     return setPromptCopyIcon(b,run,label);
   };
-  const copyAll=icon(titleRow,loc('Copy all metadata','全メタデータをコピー'),
-    ()=>copyText([plain('positive'),plain('negative')?'Negative prompt: '+plain('negative'):'',plain('settings')].filter(Boolean).join('\n'),'all'));
+  const copyDisplayed=()=>copyGeneration(plain('positive'),plain('negative'),plain('settings'));
+  const copyAll=icon(titleRow,actionLabel('copyGeneration'),copyDisplayed);
   button(header,loc('Close','閉じる'),()=>dialog.close());
   const quick=row(dialog,'promptQuickActions');
   function viewerCopy(k){
@@ -619,6 +644,7 @@ function openGenerationPanel(meta,name){
     if(origin&&k==='positive')origin.seed=seedFromSettings(plain('settings'));
     return copyText(plain(k),k,origin);
   }
+  const copyFull=button(quick,actionLabel('copyGeneration'),copyDisplayed);
   const copyPrompt=button(quick,tr('プロンプトをコピー'),()=>viewerCopy('positive'));
   const copySeed=button(quick,tr('シードをコピー'),()=>copyText(seedFromSettings(plain('settings')),'Seed'));
   const part=button(quick,loc('Copy part…','部分コピー…'),()=>generationTools.partial(plain('positive'),plain('negative')));
@@ -695,7 +721,7 @@ function openGenerationPanel(meta,name){
     const seed=seedFromSettings(plain('settings'));
     copySeed.disabled=!seed;
     copySeed.title=seed?'Seed: '+seed:loc('No seed found','シードがありません');
-    copyAll.disabled=fields.every(({copy})=>copy.disabled);
+    copyFull.disabled=copyAll.disabled=fields.every(({copy})=>copy.disabled);
   }
   function tryParse(text){try{return JSON.parse(text);}catch{return null;}}
   const onBackdrop=event=>{

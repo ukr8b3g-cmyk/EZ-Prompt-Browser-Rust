@@ -88,6 +88,7 @@ body :is(#prefs,#aboutDialog) { background:var(--dialog-bg); color:var(--dialog-
 .promptViewerRow{display:flex;justify-content:flex-start;margin-bottom:8px}
 .promptQuickActions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .promptQuickActions button{flex:1 0 auto;min-height:30px}
+#quickGeneration{flex-basis:100%}
 #generationDialog .promptQuickActions{justify-content:flex-start}
 #generationDialog .promptQuickActions button{flex:0 0 auto}
 .promptCopyHeading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px}

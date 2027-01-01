@@ -37,6 +37,7 @@ use wry::{
 const URL: &str = "https://ezapp.local/index.html";
 
 enum Action {
+    TakeOver(std::fs::File),
     Second(Option<PathBuf>),
     Launch(u64),
     Navigating,
@@ -138,11 +139,14 @@ pub fn run() -> Result<(), String> {
         .skip(1)
         .map(PathBuf::from)
         .find(|p| p.is_absolute());
-    let Some(mut owner_lock) = instance::Instance::claim(&profile, launch_path.as_deref())? else {
-        return Ok(());
-    };
+    let prefs = crate::preferences();
+    let mut options = [(prefs["rendererMode"] == "cpu") as u8, (prefs["outputColor"] == "srgb") as u8];
+    let role = instance::Instance::claim(&profile, launch_path.as_deref(), &mut options)
+        .map_err(|e| e.to_string())?;
+    let primary = matches!(role, instance::Launch::Owner(_));
+    if matches!(role, instance::Launch::Handled) { return Ok(()); }
     let placement_path = profile.join("window-placement.json");
-    let mut context = WebContext::new(Some(profile));
+    let mut context = WebContext::new(Some(profile.clone()));
     let events = EventLoopBuilder::<Action>::with_user_event().build();
     let win = WindowBuilder::new()
         .with_title("EZ Prompt Browser Rust")
@@ -156,16 +160,23 @@ pub fn run() -> Result<(), String> {
     let owner = win.hwnd();
     let hwnd = HWND(owner as *mut _);
     let mut start_maximized = placement::restore(&placement_path, hwnd);
-    owner_lock.attach(owner, events.create_proxy())?;
-    let mut owner_lock = Some(owner_lock);
+    let service_proxy = events.create_proxy();
+    let mut owner_lock = match role {
+        instance::Launch::Owner(instance) => Some(instance),
+        instance::Launch::Additional(lease) => {
+            instance::Instance::wait_for_owner(lease, service_proxy.clone());
+            None
+        }
+        instance::Launch::Handled => unreachable!(),
+    };
+    crate::quick::set_owner(primary);
     let mut renderer_ready = false;
     let mut early_open = None;
     let nav_proxy = events.create_proxy();
-    let mut tray = tray::Tray::new(owner, events.create_proxy());
+    let mut tray = if primary { tray::Tray::new(owner, events.create_proxy()) } else { None };
     if let Some(t) = &mut tray {
         t.sync();
     }
-    let prefs = crate::preferences();
     win.set_always_on_top(prefs["alwaysOnTop"] == true);
     let start_hidden = tray.as_ref().is_some_and(|t| t.visible)
         && prefs["trayStart"] == true && launch_path.is_none();
@@ -183,10 +194,10 @@ pub fn run() -> Result<(), String> {
     let hashes = std::cell::RefCell::new(std::collections::HashMap::<String, std::sync::Weak<AtomicBool>>::new());
 
     let mut args = Vec::new();
-    if prefs["rendererMode"] == "cpu" {
+    if options[0] == 1 {
         args.push("--disable-gpu");
     }
-    if prefs["outputColor"] == "srgb" {
+    if options[1] == 1 {
         args.push("--force-color-profile=srgb");
     }
     let flags = args.join(" ");
@@ -332,7 +343,7 @@ pub fn run() -> Result<(), String> {
                     return;
                 }
                 let result = crate::dispatch(owner, &name, &args);
-                if result.is_ok() && name == "setSystemOption" {
+                if result.is_ok() && (name == "setSystemOption" || name == "systemOptions") {
                     let _ = proxy.send_event(Action::PreferencesChanged);
                 }
                 let _ = proxy.send_event(Action::Reply(id, result));
@@ -347,6 +358,9 @@ pub fn run() -> Result<(), String> {
     if !start_hidden {
         show_main(&win, &mut start_maximized);
     }
+    if let Some(instance) = &mut owner_lock {
+        instance.attach(&profile, owner, service_proxy.clone())?;
+    }
     events.run(move|event,target,flow|{
         *flow=ControlFlow::Wait;
         match event {
@@ -357,10 +371,19 @@ pub fn run() -> Result<(), String> {
                 else if quick_window.as_ref().is_some_and(|(_, window)|window.id()==window_id){quick_window.take();}
                 else if window_id==win.id() {
                     compare_window.take();
-                    if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
+                    if owner_lock.is_some() && win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
                     if tray.as_ref().is_some_and(|t|t.visible){win.set_visible(false);}
                     else{*flow=ControlFlow::Exit;}
                 }
+            }
+            Event::UserEvent(Action::TakeOver(lease))=>{
+                let mut instance = instance::Instance::new(lease);
+                let _ = instance.attach(&profile, owner, service_proxy.clone());
+                owner_lock = Some(instance);
+                tray = tray::Tray::new(owner, service_proxy.clone());
+                if let Some(t) = &mut tray { t.sync(); }
+                crate::quick::set_owner(true);
+                let _ = web.evaluate_script("if(typeof config==='function')config().catch(failure)");
             }
             Event::UserEvent(Action::Second(path))=>{
                 show_main(&win,&mut start_maximized);
@@ -389,17 +412,17 @@ pub fn run() -> Result<(), String> {
             }
             Event::UserEvent(Action::TrayOpen)=>show_main(&win,&mut start_maximized),
             Event::UserEvent(Action::TrayQuit)=>{
-                if win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
+                if owner_lock.is_some() && win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
                 *flow=ControlFlow::Exit;
             }
             Event::UserEvent(Action::TrayReset)=>{
                 if let Some(t)=&mut tray{t.visible=false;t.sync();if !t.visible{show_main(&win,&mut start_maximized);}}
             }
             Event::UserEvent(Action::PreferencesChanged)=>{
-                if let Some(t)=&mut tray{t.sync();}
+                if let Some(t)=&mut tray{t.sync();if !t.visible && !win.is_visible(){show_main(&win,&mut start_maximized);}}
                 win.set_always_on_top(crate::preferences()["alwaysOnTop"]==true);
             }
-            Event::LoopDestroyed=>{drop_target.take();compare_window.take();quick_window.take();tray.take();owner_lock.take();crate::quick::stop();}
+            Event::LoopDestroyed=>{drop_target.take();compare_window.take();quick_window.take();tray.take();crate::quick::stop();owner_lock.take();}
             Event::UserEvent(Action::Reply(id,res))=>{
                 let ok=res.is_ok();
                 let value=res.unwrap_or_else(Value::String);
@@ -419,7 +442,7 @@ pub fn run() -> Result<(), String> {
                 let _=web.evaluate_script(&format!("window.__ezReply({id},{ok},{value})"));
             }
             Event::UserEvent(Action::Fullscreen(id,on))=>{
-                if on && win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
+                if owner_lock.is_some() && on && win.is_visible() && win.fullscreen().is_none(){placement::save(&placement_path,hwnd);}
                 win.set_fullscreen(on.then(||Fullscreen::Borderless(win.current_monitor())));
                 let _=web.evaluate_script(&format!("window.__ezEvent('fullscreenChanged',{on});window.__ezReply({id},true,null)"));
             }
